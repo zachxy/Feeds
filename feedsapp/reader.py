@@ -25,7 +25,7 @@ from html import unescape
 from html.parser import HTMLParser
 from urllib.parse import quote, unquote, urljoin, urlsplit
 
-from . import db
+from . import db, licensed
 
 log = logging.getLogger(__name__)
 
@@ -200,6 +200,8 @@ WIKI_API = "https://en.wikipedia.org/w/api.php"
 def lazy_kind(item):
     """Which lazy fetcher applies to this item, if any."""
     link = item["link"] or ""
+    if item["kind"] == "headline" and item["category"] != "satire" and licensed.match(link):
+        return "licensed"
     if item["source"] == "chronam" and CHRONAM.match(link):
         return "chronam"
     if item["kind"] == "event" and WIKI.match(link):
@@ -262,18 +264,61 @@ def chronam_blocks(client, link):
     return limit([{"t": "p", "x": p} for p in paras if len(p) > 1]), url
 
 
-def get(conn, item, client=None, now=None):
-    """The stored body, fetching it once for Wikipedia events and Chronicling
-    America pages. Returns a body dict or None."""
+def licensed_blocks(client, link):
+    """The article from an approved publisher's own page (feedsapp/licensed.py).
+    Returns (blocks, origin, license_key); the key carries the author for the
+    credit line."""
+    src = licensed.match(link)
+    r = client.get(link)
+    if r.status_code != 200:
+        raise IOError(f"HTTP {r.status_code}")
+    if "html" not in (r.headers.get("Content-Type") or "html").lower():
+        raise IOError("not an HTML page")
+    fragment, author = licensed.find_body(r.text, src.get("select", ()))
+    blocks = html_to_blocks(licensed.clean_fragment(fragment), link)
+    if not src.get("images"):
+        blocks = [b for b in blocks if b["t"] != "img"]
+    n = text_length(blocks)
+    if n < MIN_FULL_TEXT:
+        raise IOError("no article text found on the page")
+    if src.get("no_edits") and any("The rest is cut here" in b.get("x", "") for b in blocks):
+        # The licence forbids changes, and cutting it short would be one.
+        raise IOError("too long to show whole")
+    key = f"licensed:{src['key']}" + (f"|{author[:200]}" if author else "")
+    return blocks, link, key
+
+
+def licensed_credit(license_key, link=""):
+    """(credit text, licence name, licence URL) for an approved source, from a
+    stored licence key ("licensed:key|author") or from the article link."""
+    author = ""
+    if license_key and license_key.startswith("licensed:"):
+        key, _, author = license_key[9:].partition("|")
+        src = licensed.by_key(key)
+    else:
+        src = licensed.match(link)
+    if not src:
+        return None
+    return licensed.credit_line(src, author), src["licence"], src["licence_url"]
+
+
+def get(conn, item, client=None, now=None, publisher_client=None):
+    """The stored body, fetching it once for Wikipedia events, Chronicling
+    America pages and approved publishers' articles. Returns a body dict or
+    None."""
     body = load(conn, item["id"])
     now = now or time.time()
     if body and (body["chars"] or now - body["fetched_at"] < RETRY_AFTER):
         return body if body["chars"] else None
     kind = lazy_kind(item)
-    if not kind or client is None:
+    use = publisher_client if kind == "licensed" else client
+    if not kind or use is None:
         return None
     try:
-        blocks, origin = (wikipedia_blocks if kind == "wikipedia" else chronam_blocks)(client, item["link"])
+        if kind == "licensed":
+            blocks, origin, kind = licensed_blocks(use, item["link"])
+        else:
+            blocks, origin = (wikipedia_blocks if kind == "wikipedia" else chronam_blocks)(use, item["link"])
     except Exception as e:
         log.info("reader fetch failed for item %s: %s", item["id"], e)
         blocks, origin = [], item["link"]

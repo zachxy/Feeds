@@ -235,52 +235,64 @@ python scripts/migrate_to_postgres.py postgresql://user:pass@localhost/feeds
 
 The same code runs on both; the tests run on both.
 
-## Running on Vercel
+## Deploy your own copy (Vercel)
 
-Feeds can run on Vercel, with three differences from `python app.py`: the
-database must be PostgreSQL (Vercel keeps no files), nothing runs in the
-background (a schedule calls `/cron/work` instead), and each call has a time
-limit (work is done in chunks that carry on in the next call).
+[![Deploy with Vercel](https://vercel.com/button)](https://vercel.com/new/clone?repository-url=https%3A%2F%2Fgithub.com%2Fzachxy%2FFeeds&project-name=feeds&repository-name=feeds&env=CRON_SECRET,ANTHROPIC_API_KEY,TZ_NAME&envDescription=CRON_SECRET%3A%20any%20long%20random%20string.%20ANTHROPIC_API_KEY%3A%20for%20quizzes%20(optional).%20TZ_NAME%3A%20e.g.%20America%2FNew_York&envLink=https%3A%2F%2Fgithub.com%2Fzachxy%2FFeeds%23deploy-your-own-copy-vercel)
 
-1. **Database.** In the Vercel project, open **Storage**, add a Postgres
-   database (Neon), and connect it to the project. Check under **Settings →
-   Environment Variables** that `DATABASE_URL` holds its connection string
-   (`postgresql://…`); if the integration used another name, add
-   `DATABASE_URL` with the same value. Watch the free tier's size limit: the
-   feed list and a few months of headlines fit; a large history back-fill won't.
-2. **Other variables** (Settings → Environment Variables):
-   `CRON_SECRET` (any long random string), `ANTHROPIC_API_KEY` (for quizzes and
-   category guesses), `SITE_URL` (your `https://….vercel.app` address),
-   `CONTACT`, and `TZ_NAME` (e.g. `America/New_York`) for the 6:00 quiz.
-3. **Fill the database from your computer**, pointing at the same database:
-   put the same `DATABASE_URL` in your local `.env`, then run
-   `python scripts/seed.py` (and any `scripts/backfill.py` jobs). These take
-   too long to run on Vercel.
-4. **Redeploy** (Deployments → ⋯ → Redeploy) so the variables take effect.
-   Until `DATABASE_URL` works, every page shows a short "setup needed" page
-   instead of crashing.
-5. **Schedule.** `/cron/work` fetches due feeds (least recently fetched
-   first) and writes quizzes. It must be called every few minutes:
-   - GitHub Actions (free): `.github/workflows/feeds-cron.yml` calls it every
-     10 minutes. In the GitHub repository, **Settings → Secrets and variables →
-     Actions**: add the variable `FEEDS_URL` (your site address) and the
-     secret `CRON_SECRET` (same value as in Vercel). GitHub may run scheduled
-     jobs late at busy times.
-   - `vercel.json` also asks Vercel Cron for one run a day as a backup
-     (11:00 UTC). Vercel sends `CRON_SECRET` itself.
-6. **Time limit and quizzes.** Each run works for `WORK_BUDGET_SECONDS`
-   (default 50, safe under any plan's limit). Writing a quiz takes a few
-   minutes of API calls, so quizzes are only written when the budget is 200
-   or more. To turn them on, raise the function time limit in **Settings →
-   Functions** (e.g. 300 seconds, if your plan allows it) and set
-   `WORK_BUDGET_SECONDS` about 60 below it (e.g. 240). History quizzes asked
-   for on the site wait as "being written" until the next scheduled run.
+The button copies this repository into your GitHub account and deploys it to
+Vercel. Then:
 
-On Vercel, no feed is fetched until the schedule is set up, about a thousand
-feeds take several scheduled runs to get through, and login cookies are
-https-only. These settings were written without access to Vercel's
-documentation, so if Vercel rejects `vercel.json`'s cron entry, delete that
-file and rely on GitHub Actions.
+1. **Add a database.** In the new Vercel project open **Storage**, add a
+   Postgres database (Neon) and connect it. Check under **Settings →
+   Environment Variables** that `DATABASE_URL` holds its `postgresql://…`
+   string (add it under that name if the integration used another), then
+   **Redeploy** (Deployments → ⋯ → Redeploy). Until then every page shows a
+   short "setup needed" page.
+2. **Nothing else is required.** The first scheduled runs fill the empty
+   database by themselves: the approved publishers, the three GitHub lists,
+   then the satire sites' feeds, a few steps per run. Feeds with no label in
+   their list get keyword guesses flagged for review (`scripts/review.py`).
+   Set `AUTO_SEED=0` to turn this off and seed from your computer instead
+   (`python scripts/seed.py` with the same `DATABASE_URL` in `.env`).
+3. **Run it often (recommended).** On its own, Vercel runs the scheduled work
+   once a day (`vercel.json`), so seeding and fetching would take days. For a
+   run every 10 minutes, in your copy on GitHub open **Settings → Secrets and
+   variables → Actions**: add the variable `FEEDS_URL` (your site address)
+   and the secret `CRON_SECRET` (the same value as in Vercel). The workflow in
+   `.github/workflows/feeds-cron.yml` then calls `/cron/work`.
+
+`SITE_URL` defaults to the Vercel production address; set it if you use your
+own domain. To let others copy your copy in turn, tick **Template repository**
+in its GitHub **Settings → General**.
+
+### How it runs on Vercel
+
+Three differences from `python app.py`: the database must be PostgreSQL
+(Vercel keeps no files), nothing runs in the background (a schedule calls
+`/cron/work` instead), and each call has a time limit (work is done in chunks
+that carry on in the next call).
+
+- **Variables:** `CRON_SECRET` (required for `/cron/work`; Vercel's own cron
+  sends it), `ANTHROPIC_API_KEY` (quizzes and LLM category guesses), `TZ_NAME`
+  (for the 6:00 quiz), `CONTACT`, `SITE_URL`, `WORK_BUDGET_SECONDS`,
+  `AUTO_SEED`, `APPROVED_SOURCES_OFF`.
+- **Time limit and quizzes.** Each run works for `WORK_BUDGET_SECONDS`
+  (default 50, safe under any plan's limit). Writing a quiz takes a few
+  minutes of API calls, so quizzes are only written when the budget is 200
+  or more. To turn them on, raise the function time limit in **Settings →
+  Functions** (e.g. 300 seconds, if your plan allows it) and set
+  `WORK_BUDGET_SECONDS` about 60 below it (e.g. 240). History quizzes asked
+  for on the site wait as "being written" until the next scheduled run.
+- **Database size.** Neon's free tier holds the feed list and months of
+  headlines; a large history back-fill won't fit. Run back-fills
+  (`scripts/backfill.py`) from your computer with the same `DATABASE_URL`.
+- About a thousand feeds take several runs to get through, and login cookies
+  are https-only.
+
+These settings were written without access to Vercel's documentation. If
+Vercel rejects `vercel.json`'s cron entry, delete that file and rely on
+GitHub Actions. The deploy button's link format is also unverified; if it
+fails, use **Add New → Project** in Vercel and import your fork.
 
 ## Accounts and "my feed"
 
@@ -329,6 +341,38 @@ with `referrerpolicy="no-referrer"`; only `/i/` pages allow images
 are dropped, and each page is capped at 100,000 characters and 30 images.
 A failed lazy fetch shows the summary and is retried after a week. The quizzes
 still use only titles and summaries.
+
+### Approved sources: whole articles from publishers that allow it
+
+A few publishers license their articles for republishing. For those sites
+only, the article page fetches the story from the publisher's own page,
+keeps just the article text (no menus, sharing buttons, related links or
+ads), and shows the credit line and licence the publisher asks for, plus a
+`rel="canonical"` link to the original. The list lives in
+`feedsapp/licensed.py`:
+
+| Source | Licence | Notes |
+|---|---|---|
+| The Conversation | CC BY-ND 4.0 | no edits: an article too long to show whole isn't shown; images off |
+| KFF Health News | its republishing guidelines | no edits; images off |
+| Global Voices | CC BY 3.0 | images on |
+| Wikinews | CC BY 2.5 | feed found on the site |
+| NASA | public domain (US government) | news releases; images on |
+| NIH news releases | public domain (US government) | images off |
+
+Images are off where photos often come from agencies the licence doesn't
+cover. Pages are fetched with robots.txt respected, at most one request per
+host per 10 seconds, once per article; a failed fetch shows the summary and
+is retried a week later. Satire is never fetched this way.
+
+**Check each publisher's current terms before relying on this.** Some ask for
+things a plain-text page doesn't do, such as including their tracking pixel
+or republishing within a time limit; ProPublica is left out for that reason.
+Turn any source off with `APPROVED_SOURCES_OFF=theconversation,kffhealthnews`
+or `"enabled": False` in the file. BBC, CNN, Reuters, AP, the New York Times
+and similar outlets don't allow republishing and stay as summary plus link.
+To add the approved feeds to an existing database:
+`python scripts/seed.py --only-approved`.
 
 ## Pages
 

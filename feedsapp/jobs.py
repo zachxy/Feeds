@@ -49,6 +49,10 @@ def run_work(conn, budget=50, ask=None, client=None):
     start_t = time.time()
     deadline = start_t + budget
     out = {}
+    from . import seeding
+    seeded = seeding.auto_seed(conn, deadline)
+    if seeded:
+        out["seed"] = seeded
     if budget < QUIZ_MIN_BUDGET:
         out["quizzes"] = f"skipped: WORK_BUDGET_SECONDS is under {QUIZ_MIN_BUDGET}"
     else:

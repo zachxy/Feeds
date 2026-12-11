@@ -46,7 +46,7 @@ SETUP_HELP = """<!doctype html><meta charset="utf-8"><meta name="viewport" conte
 <h1 style="font-size:18px">feeds can't start yet</h1><p>{}</p>
 <p>On Vercel, Feeds needs a PostgreSQL database: add one under Storage (Neon), make sure its
 connection string is in the <code>DATABASE_URL</code> environment variable, and redeploy.
-See "Running on Vercel" in the README.</p></body>"""
+See "Deploy your own copy (Vercel)" in the README.</p></body>"""
 
 
 def setup_error_app(message):
@@ -218,17 +218,29 @@ def create_app(db_path=None):
                                                        timeout=8, max_bytes=5 * 1024 ** 2)
         return app.config["READER_CLIENT"]
 
+    def publisher_client():
+        if app.config.get("PUBLISHER_CLIENT") is None:
+            from .polite import PoliteClient
+            # Approved publishers' own article pages: robots.txt respected and
+            # the usual 10 s per host, with a short timeout as a reader waits.
+            app.config["PUBLISHER_CLIENT"] = PoliteClient(timeout=8, max_bytes=3 * 1024 ** 2)
+        return app.config["PUBLISHER_CLIENT"]
+
     @app.route("/i/<int:item_id>")
     def item(item_id):
         i = conn().execute("SELECT i.*, f.title AS feed_title FROM items i LEFT JOIN feeds f ON f.id = i.feed_id"
                            " WHERE i.id = ?", (item_id,)).fetchone()
         if not i:
             abort(404)
-        body = reader.get(conn(), i, reader_client())
-        credit = None
+        body = reader.get(conn(), i, reader_client(), publisher_client=publisher_client())
+        credit, licence = None, None
         if body:
-            credit = reader.LICENSES.get(body["license"], "").format(
-                name=i["feed_title"] or i["source_name"] or "the publisher")
+            lic = reader.licensed_credit(body["license"], i["link"])
+            if lic:
+                credit, licence = lic[0], (lic[1], lic[2])
+            else:
+                credit = reader.LICENSES.get(body["license"], "").format(
+                    name=i["feed_title"] or i["source_name"] or "the publisher")
         before = conn().execute("SELECT i.*, f.title AS feed_title FROM items i LEFT JOIN feeds f ON f.id = i.feed_id"
                                 " WHERE i.sort_key < ? OR (i.sort_key = ? AND i.id < ?)"
                                 " ORDER BY i.sort_key DESC, i.id DESC LIMIT 5",
@@ -237,7 +249,8 @@ def create_app(db_path=None):
                                " WHERE i.sort_key > ? OR (i.sort_key = ? AND i.id > ?)"
                                " ORDER BY i.sort_key, i.id LIMIT 5",
                                (i["sort_key"], i["sort_key"], i["id"])).fetchall()
-        return render_template("item.html", i=i, body=body, credit=credit, lazy=reader.lazy_kind(i),
+        return render_template("item.html", i=i, body=body, credit=credit, licence=licence,
+                               lazy=reader.lazy_kind(i),
                                nearby=list(reversed(before)) + [None] + list(after))
 
     # ------------------------------------------------------------ feeds

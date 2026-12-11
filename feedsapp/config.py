@@ -25,8 +25,17 @@ def database_url():
     return env("DATABASE_URL") or database_path()
 
 
+def site_url():
+    """SITE_URL, or on Vercel the project's production address."""
+    if env("SITE_URL"):
+        return env("SITE_URL")
+    if env("VERCEL_PROJECT_PRODUCTION_URL"):
+        return "https://" + env("VERCEL_PROJECT_PRODUCTION_URL")
+    return "http://localhost:5000"
+
+
 def user_agent():
-    site = env("SITE_URL", "http://localhost:5000")
+    site = site_url()
     contact = env("CONTACT", site.rstrip("/") + "/about")
     return f"FeedsBot/1.0 (+{contact}; feed reader for {site})"
 

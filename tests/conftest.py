@@ -16,6 +16,7 @@ def fixture(name, mode="rb"):
 
 
 PG_URL = os.environ.get("TEST_DATABASE_URL")
+os.environ["AUTO_SEED"] = "0"     # tests never seed from the network
 
 
 @pytest.fixture
