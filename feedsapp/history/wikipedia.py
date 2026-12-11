@@ -5,6 +5,7 @@ Pages are read as raw wikitext (index.php?action=raw), one request at a time,
 with a descriptive User-Agent, as Wikimedia's API etiquette asks.
 """
 import hashlib
+import html
 import re
 from datetime import date
 from urllib.parse import quote
@@ -180,6 +181,51 @@ def year_page_title(year, topic=""):
     return f"{label} in {topic}" if topic else label
 
 
+def year_page_candidates(year, topic=""):
+    """Titles to try for a year. Wikipedia names years 1-100 "AD 30" (the bare
+    number is the number article), and many early years redirect to a decade
+    page such as "30s" or "30s BC"."""
+    if topic:
+        return [year_page_title(year, topic)]
+    if 0 < year <= 150:
+        return [f"AD {year}", f"{year} (year)", str(year)]
+    return [year_page_title(year)]
+
+
+def is_disambiguation(wikitext):
+    head = wikitext[:3000].lower()
+    return ("may refer to" in head or "{{disambiguation" in head or "{{disambig" in head
+            or "{{number disambiguation" in head) and "== events ==" not in wikitext.lower()
+
+
+def year_section(wikitext, year):
+    """From a decade page, the part of its Events section about one year,
+    re-headed as a page of its own (== Events ==). None if the page has no such
+    section. Decade pages head each year "=== 30 AD ===", "=== AD 30 ===",
+    "=== 30 ===" or "=== 30 BC ==="."""
+    if year > 0:
+        names = {f"{year} ad", f"ad {year}", str(year), f"{year} ce"}
+    else:
+        names = {f"{1 - year} bc", f"{1 - year} bce"}
+    lines = wikitext.splitlines()
+    out, level = None, None
+    for line in lines:
+        h = _heading(line)
+        if h:
+            txt = clean_wikitext(h[1]).strip().lower()
+            if out is None:
+                if txt in names:
+                    out, level = ["== Events =="], h[0]
+                continue
+            if h[0] <= level:
+                break
+            out.append("=" * (h[0] - level + 2) + " " + h[1] + " " + "=" * (h[0] - level + 2))
+            continue
+        if out is not None:
+            out.append(line)
+    return "\n".join(out) if out and len(out) > 1 else None
+
+
 TOPIC_CATEGORY = [(r"science|spaceflight|space|paleontology|climate", "science"),
                   (r"sport|baseball|football|cricket|olymp|tennis|chess", "sports"),
                   (r"aviation|rail|technology|computing", "tech"),
@@ -266,7 +312,12 @@ def parse_year_page(wikitext, year, topic=""):
             continue
         m = re.match(r"^(\*+)\s*(.*)$", line)
         if m:
-            bullets.append((len(m.group(1)), m.group(2)))
+            raw = html.unescape(m.group(2).replace("&nbsp;", " "))
+            # A century or decade list ("AD 7 – ...") on what should be a
+            # single year's page: those bullets belong to other years.
+            if not topic and re.match(r"^\s*\[?\[?(?:AD\s+)?\d{1,4}(?:\s*(?:BC|BCE|AD|CE))?\]?\]?\s*[–—-]\s", raw):
+                continue
+            bullets.append((len(m.group(1)), raw))
         elif line.strip() and bullets:
             flush()
     flush()
@@ -365,8 +416,18 @@ class YearPagesSource(_WikiBase):
 
     def run_unit(self, conn, unit):
         y, topic = unit.split("|", 1)
-        title = year_page_title(int(y), topic)
-        text = self.fetch_raw(title)
-        if not text:
-            return 0
-        return self.store(conn, parse_year_page(text, int(y), topic), title)
+        y = int(y)
+        for title in year_page_candidates(y, topic):
+            text = self.fetch_raw(title)
+            if not text or is_disambiguation(text):
+                continue
+            # A redirect to a decade page: keep only this year's section.
+            part = None if topic else year_section(text, y)
+            if part is None and not topic and re.search(r"\{\{short description[^}]*(?:decade|century|millennium)", text[:500], re.I):
+                return 0          # a decade or century page with nothing under this year
+            rows = parse_year_page(part or text, y, topic)
+            for r in rows:
+                if "Listed on Wikipedia" in r["summary"] and r["link"] == article_url(year_page_title(y, topic)):
+                    r["link"] = article_url(title)
+            return self.store(conn, rows, title)
+        return 0

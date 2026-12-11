@@ -307,3 +307,62 @@ def test_curated(conn):
     assert curated.CuratedSource({}).run_unit(conn, "all") == len(rows)
     first = items_of(conn, "curated")[0]
     assert first["title"].startswith("The Big Bang")
+
+
+DECADE_30S = """{{short description|Fourth decade of the first century AD}}
+== Events ==
+=== 30 AD ===
+==== Roman Empire ====
+* Lucius Aelius Lamia becomes governor of the province of Syria.
+=== 31 AD ===
+==== Roman Empire ====
+* [[October 18]] – [[Sejanus]] is denounced before the Roman Senate and executed.
+== Births ==
+* Someone is born in a year that should be ignored.
+"""
+
+
+def test_year_candidates_for_early_years():
+    assert wikipedia.year_page_candidates(30)[0] == "AD 30"
+    assert wikipedia.year_page_candidates(476) == ["476"]
+    assert wikipedia.year_page_candidates(-43) == ["44 BC"]
+    assert wikipedia.year_page_candidates(30, "science") == ["30 in science"]
+
+
+def test_decade_page_section_for_one_year():
+    part = wikipedia.year_section(DECADE_30S, 31)
+    out = wikipedia.parse_year_page(part, 31)
+    assert [(o["month"], o["day"]) for o in out] == [(10, 18)]
+    assert "Sejanus" in out[0]["title"]
+    assert len(wikipedia.parse_year_page(wikipedia.year_section(DECADE_30S, 30), 30)) == 1
+    assert wikipedia.year_section(DECADE_30S, 35) is None
+
+
+def test_disambiguation_pages_are_skipped():
+    assert wikipedia.is_disambiguation("'''79''' may refer to:\n* [[79 (number)]]")
+    assert not wikipedia.is_disambiguation(DECADE_30S)
+
+
+class _FakeWiki(wikipedia.YearPagesSource):
+    pages = {"AD 31": "#REDIRECT [[30s]]", "30s": DECADE_30S}
+
+    def fetch_raw(self, title, redirects=2):
+        t = self.pages.get(title)
+        if t and t.startswith("#REDIRECT") and redirects:
+            return self.fetch_raw(t[12:-2], redirects - 1)
+        return t
+
+
+def test_year_unit_follows_decade_redirect(conn):
+    src = _FakeWiki({"start_year": 31, "end_year": 31, "topics": [""]})
+    assert src.run_unit(conn, "31|") == 1
+    row = conn.execute("SELECT * FROM items WHERE source='wikipedia'").fetchone()
+    assert row["year"] == 31 and row["month"] == 10 and row["day"] == 18
+
+
+def test_year_page_entities_and_other_years():
+    text = ("== Events ==\n* [[August 19]] &#x2013; [[Augustus]], the first Roman emperor, dies at Nola.\n"
+            "* AD 7 &ndash; The epoch of the Ethiopian calendar begins somewhere.\n")
+    out = wikipedia.parse_year_page(text, 14)
+    assert [(o["month"], o["day"]) for o in out] == [(8, 19)]
+    assert out[0]["title"].startswith("Augustus")

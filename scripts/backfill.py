@@ -7,6 +7,7 @@
     python scripts/backfill.py run [ID ...]               # run pending jobs (all if none given)
     python scripts/backfill.py pause ID                   # stops after the current unit
     python scripts/backfill.py resume ID                  # mark pending again, then `run`
+    python scripts/backfill.py cancel ID                  # stop a job for good
 
 Examples:
     python scripts/backfill.py create curated
@@ -88,6 +89,8 @@ def main(argv):
             print(r["ts"], r["message"])
     elif cmd == "pause":
         jobs.request_pause(conn, int(rest[0]))
+    elif cmd == "cancel":
+        jobs.set_state(conn, int(rest[0]), "cancelled")
     elif cmd == "resume":
         jobs.resume(conn, int(rest[0]))
     elif cmd == "run":
