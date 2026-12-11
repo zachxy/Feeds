@@ -38,3 +38,9 @@ def quiz_categories():
 
 def model():
     return env("ANTHROPIC_MODEL", "claude-opus-5-5")
+
+
+def serverless():
+    """True on Vercel (or with SERVERLESS=1): no background threads or
+    scheduler, no local files; scheduled work comes in through /cron/work."""
+    return bool(env("VERCEL")) or env("SERVERLESS") == "1"

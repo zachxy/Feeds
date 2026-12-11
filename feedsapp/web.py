@@ -41,8 +41,42 @@ def when(r):
     return hdate.format_row(r)
 
 
+SETUP_HELP = """<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
+<title>feeds: setup needed</title><body style="font-family:system-ui,sans-serif;margin:8px;max-width:45em">
+<h1 style="font-size:18px">feeds can't start yet</h1><p>{}</p>
+<p>On Vercel, Feeds needs a PostgreSQL database: add one under Storage (Neon), make sure its
+connection string is in the <code>DATABASE_URL</code> environment variable, and redeploy.
+See "Running on Vercel" in the README.</p></body>"""
+
+
+def setup_error_app(message):
+    """A one-page app that explains a setup problem instead of crashing."""
+    app = Flask(__name__)
+
+    @app.route("/", defaults={"_p": ""})
+    @app.route("/<path:_p>")
+    def explain(_p):
+        from markupsafe import escape
+        return SETUP_HELP.format(escape(message)), 503
+
+    return app
+
+
 def create_app(db_path=None):
+    if config.serverless() and not db_path:
+        if not (config.env("DATABASE_URL") or "").startswith("postgres"):
+            return setup_error_app("DATABASE_URL is not set to a PostgreSQL connection string. "
+                                   "A serverless host has no lasting disk, so the SQLite file can't be used.")
+        try:
+            c = db.connect()
+            db.init(c)
+            c.close()
+        except Exception as e:
+            log.exception("database setup failed")
+            return setup_error_app(f"The database could not be opened ({type(e).__name__}). "
+                                   "Check that DATABASE_URL is right and the database is running.")
     app = Flask(__name__, template_folder=config.BASE_DIR + "/templates")
+    app.config["SERVERLESS"] = config.serverless()
     app.config["DB_PATH"] = db_path
     app.config.setdefault("QUIZ_SYNC", False)      # tests: generate quizzes inline
     app.config.setdefault("QUIZ_ASK", None)        # tests: fake LLM
@@ -62,7 +96,8 @@ def create_app(db_path=None):
     db.check_size(c, db_path)
     c.close()
     app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
-                      PERMANENT_SESSION_LIFETIME=365 * 86400)
+                      PERMANENT_SESSION_LIFETIME=365 * 86400,
+                      SESSION_COOKIE_SECURE=app.config["SERVERLESS"])   # Vercel is https-only
 
     def conn():
         if "conn" not in g:
@@ -231,6 +266,8 @@ def create_app(db_path=None):
                 c.close()
         if app.config["QUIZ_SYNC"]:
             job()
+        elif app.config["SERVERLESS"]:
+            pass        # no thread outlives the request; /cron/work writes pending quizzes
         else:
             executor.submit(job)
 
@@ -414,6 +451,21 @@ def create_app(db_path=None):
             return redirect(query)
         except accounts.AccountError as e:
             return render_template("base.html", message=str(e)), 400
+
+    # ------------------------------------------------------------ scheduled work
+
+    @app.route("/cron/work", methods=["GET", "POST"])
+    def cron_work():
+        """Scheduled fetch + quiz run for serverless hosts. Needs CRON_SECRET
+        set, sent as "Authorization: Bearer <secret>" (Vercel Cron does this)."""
+        import hmac
+        secret = config.env("CRON_SECRET") or ""
+        sent = request.headers.get("Authorization", "")
+        if not secret or not hmac.compare_digest(sent.encode(), f"Bearer {secret}".encode()):
+            abort(404)
+        from . import jobs
+        budget = float(config.env("WORK_BUDGET_SECONDS", "50"))
+        return jobs.run_work(conn(), budget, ask=app.config["QUIZ_ASK"])
 
     # ------------------------------------------------------------ misc
 

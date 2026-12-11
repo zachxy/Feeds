@@ -235,6 +235,53 @@ python scripts/migrate_to_postgres.py postgresql://user:pass@localhost/feeds
 
 The same code runs on both; the tests run on both.
 
+## Running on Vercel
+
+Feeds can run on Vercel, with three differences from `python app.py`: the
+database must be PostgreSQL (Vercel keeps no files), nothing runs in the
+background (a schedule calls `/cron/work` instead), and each call has a time
+limit (work is done in chunks that carry on in the next call).
+
+1. **Database.** In the Vercel project, open **Storage**, add a Postgres
+   database (Neon), and connect it to the project. Check under **Settings →
+   Environment Variables** that `DATABASE_URL` holds its connection string
+   (`postgresql://…`); if the integration used another name, add
+   `DATABASE_URL` with the same value. Watch the free tier's size limit: the
+   feed list and a few months of headlines fit; a large history back-fill won't.
+2. **Other variables** (Settings → Environment Variables):
+   `CRON_SECRET` (any long random string), `ANTHROPIC_API_KEY` (for quizzes and
+   category guesses), `SITE_URL` (your `https://….vercel.app` address),
+   `CONTACT`, and `TZ_NAME` (e.g. `America/New_York`) for the 6:00 quiz.
+3. **Fill the database from your computer**, pointing at the same database:
+   put the same `DATABASE_URL` in your local `.env`, then run
+   `python scripts/seed.py` (and any `scripts/backfill.py` jobs). These take
+   too long to run on Vercel.
+4. **Redeploy** (Deployments → ⋯ → Redeploy) so the variables take effect.
+   Until `DATABASE_URL` works, every page shows a short "setup needed" page
+   instead of crashing.
+5. **Schedule.** `/cron/work` fetches due feeds (least recently fetched
+   first) and writes quizzes. It must be called every few minutes:
+   - GitHub Actions (free): `.github/workflows/feeds-cron.yml` calls it every
+     10 minutes. In the GitHub repository, **Settings → Secrets and variables →
+     Actions**: add the variable `FEEDS_URL` (your site address) and the
+     secret `CRON_SECRET` (same value as in Vercel). GitHub may run scheduled
+     jobs late at busy times.
+   - `vercel.json` also asks Vercel Cron for one run a day as a backup
+     (11:00 UTC). Vercel sends `CRON_SECRET` itself.
+6. **Time limit and quizzes.** Each run works for `WORK_BUDGET_SECONDS`
+   (default 50, safe under any plan's limit). Writing a quiz takes a few
+   minutes of API calls, so quizzes are only written when the budget is 200
+   or more. To turn them on, raise the function time limit in **Settings →
+   Functions** (e.g. 300 seconds, if your plan allows it) and set
+   `WORK_BUDGET_SECONDS` about 60 below it (e.g. 240). History quizzes asked
+   for on the site wait as "being written" until the next scheduled run.
+
+On Vercel, no feed is fetched until the schedule is set up, about a thousand
+feeds take several scheduled runs to get through, and login cookies are
+https-only. These settings were written without access to Vercel's
+documentation, so if Vercel rejects `vercel.json`'s cron entry, delete that
+file and rely on GitHub Actions.
+
 ## Accounts and "my feed"
 
 `/login` registers or logs in with a username and password (no email). Logged
@@ -394,5 +441,7 @@ feedsapp/browse.py     date range, sort, filters, zoom counts, gaps
 feedsapp/accounts.py   users, cookie settings, saved views, CSRF
 feedsapp/history/      back-fill job runner and one module per source
 scripts/               seed.py, review.py, run_jobs.py, backfill.py, migrate_to_postgres.py
+vercel.json            Vercel: daily backup run of /cron/work
+.github/workflows/     feeds-cron.yml: calls /cron/work every 10 minutes
 tests/                 parser, dedupe, fetch, quiz, web, dates, sources, jobs, archive pages
 ```

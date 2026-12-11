@@ -64,7 +64,8 @@ def test_fetch_conditional_and_user_agent(conn, server):
     f = conn.execute("SELECT * FROM feeds WHERE id=?", (fid,)).fetchone()
     assert f["etag"] == ETAG and f["status"] == "ok" and f["title"] == "Example News"
     assert f["site_url"] == "https://example.com/"
-    assert fetcher.fetch_all(conn, c) == 0
+    assert fetcher.fetch_all(conn, c) == 0                       # fetched minutes ago: not due
+    assert fetcher.fetch_all(conn, c, now=db.now() + fetcher.MIN_AGE + 1) == 0
     feed_reqs = [h for p, h, _ in Handler.log if p == "/rss.xml"]
     assert feed_reqs[1].get("If-None-Match") == ETAG
     assert all(h["User-Agent"].startswith("FeedsBot/") for _, h, _ in Handler.log)
@@ -93,7 +94,7 @@ def test_dead_after_five_failures_and_weekly_retry(conn, server):
     fid, _ = db.upsert_feed(conn, server + "/broken.xml", category="news")
     c = client()
     for i in range(5):
-        fetcher.fetch_all(conn, c)
+        fetcher.fetch_all(conn, c, now=db.now() + fetcher.MIN_AGE + 1)
     f = conn.execute("SELECT * FROM feeds WHERE id=?", (fid,)).fetchone()
     assert f["status"] == "dead" and f["fail_count"] == 5
     assert fetcher.due_feeds(conn) == []           # not retried right away

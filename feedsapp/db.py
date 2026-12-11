@@ -359,6 +359,11 @@ def get_meta(conn, key, default=None):
     return r[0] if r else default
 
 
+def set_meta(conn, key, value):
+    conn.execute("INSERT INTO meta (key, value) VALUES (?, ?)"
+                 " ON CONFLICT (key) DO UPDATE SET value = excluded.value", (key, value))
+
+
 def secret_key(conn):
     """SECRET_KEY from .env, else one generated once and kept in the database."""
     env = config.env("SECRET_KEY")

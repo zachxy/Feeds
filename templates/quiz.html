@@ -5,9 +5,9 @@
 <p class="m">quizzes: <a href="/quiz">today's news</a> · <a href="/quiz/history">this day in history</a> · <a href="/quiz/range">pick a date range</a></p>
 {% if not quiz %}
 <p>No quiz yet. {% if daily %}A news quiz is made every morning at 6:00 from the day's headlines.{% else %}History quizzes are written from the timeline when asked; this server can't write one right now.{% endif %}</p>
-{% elif quiz.status == 'pending' %}
+{% elif quiz.status in ('pending', 'working') %}
 <h1>{{ title }}</h1>
-<p>This quiz is being written. It takes a minute or two; <a href="{{ request.path }}">reload this page</a>.</p>
+<p>This quiz is being written. It usually takes a few minutes; <a href="{{ request.path }}">reload this page</a>.</p>
 {% elif quiz.status == 'failed' %}
 <h1>{{ title }}</h1>
 <p>No questions could be written for this one: there may be too few suitable items on record. Try a wider date range.</p>

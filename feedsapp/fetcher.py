@@ -1,6 +1,7 @@
 """Fetch due feeds, store new items, track failures."""
 import logging
 import threading
+import time
 from collections import defaultdict
 from concurrent.futures import ThreadPoolExecutor
 
@@ -19,12 +20,18 @@ MAX_ITEMS_PER_FETCH = 100
 _write_lock = threading.Lock()
 
 
+MIN_AGE = 25 * 60   # a feed is due again 25 minutes after its last fetch
+
+
 def due_feeds(conn, now=None):
+    """Feeds to fetch, least recently fetched first, so a run that stops
+    early (see fetch_all's deadline) is finished by the next one."""
     now = now or db.now()
     return conn.execute(
-        "SELECT * FROM feeds WHERE status = 'ok' "
+        "SELECT * FROM feeds WHERE "
+        "(status = 'ok' AND (last_fetched_at IS NULL OR last_fetched_at <= ?)) "
         "OR (status = 'dead' AND (last_fetched_at IS NULL OR last_fetched_at <= ?)) "
-        "ORDER BY id", (now - DEAD_RETRY,)).fetchall()
+        "ORDER BY COALESCE(last_fetched_at, 0), id", (now - MIN_AGE, now - DEAD_RETRY)).fetchall()
 
 
 def store_items(conn, feed_id, items, source="feed", date_text=""):
@@ -108,19 +115,22 @@ def fetch_one(conn, client, feed):
     return added
 
 
-def fetch_all(conn=None, client=None, workers=8):
+def fetch_all(conn=None, client=None, workers=8, deadline=None, now=None):
     """Fetch every due feed. Hosts run in parallel; each host's feeds run in
-    sequence through the client's per-host rate limit."""
+    sequence through the client's per-host rate limit. With a deadline (unix
+    time), no new feed is started in its last 25 seconds; the rest stay due."""
     own = conn is None
     conn = conn or db.connect()
     client = client or PoliteClient()
     by_host = defaultdict(list)
-    for f in due_feeds(conn):
+    for f in due_feeds(conn, now):
         by_host[host_of(f["url"])].append(f)
 
     def run_host(feeds):
         total = 0
         for f in feeds:
+            if deadline and time.time() > deadline - 25:
+                break
             try:
                 total += fetch_one(conn, client, f)
             except Exception:  # keep the job alive whatever one feed does

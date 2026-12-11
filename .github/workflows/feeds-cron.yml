@@ -1,0 +1,25 @@
+# Calls the deployed site's /cron/work every 10 minutes: fetches due feeds and
+# writes quizzes. Needed on Vercel, where nothing runs between requests.
+# Set up (repository Settings > Secrets and variables > Actions):
+#   variable FEEDS_URL    e.g. https://your-project.vercel.app
+#   secret   CRON_SECRET  the same value as CRON_SECRET in Vercel
+# Without FEEDS_URL the job does nothing.
+name: feeds scheduled work
+on:
+  schedule:
+    - cron: "*/10 * * * *"
+  workflow_dispatch:
+jobs:
+  work:
+    if: ${{ vars.FEEDS_URL != '' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - name: Call /cron/work
+        env:
+          FEEDS_URL: ${{ vars.FEEDS_URL }}
+          CRON_SECRET: ${{ secrets.CRON_SECRET }}
+        run: |
+          curl -fsS --max-time 320 -X POST \
+            -H "Authorization: Bearer $CRON_SECRET" \
+            "${FEEDS_URL%/}/cron/work"

@@ -343,6 +343,55 @@ def range_where(lo, hi):
     return "i.sort_key BETWEEN ? AND ?", [lo, hi]
 
 
+def history_spec(kind, params, quiz_date):
+    """(where, params, seed) for a pending history quiz, from its stored row;
+    the same values the web page uses when it starts one."""
+    if kind == "onthisday":
+        d = date.fromisoformat(quiz_date)
+        w, p = onthisday_where(d.month, d.day, d.year)
+        return w, p, d.toordinal()
+    lo, hi = map(int, params.split(".."))
+    w, p = range_where(lo, hi)
+    return w, p, lo % 2 ** 31 + hi % 997
+
+
+STALE_CLAIM = 15 * 60
+
+
+def fill_pending(conn, deadline, ask=None, per_quiz=120):
+    """Write pending history quizzes until less than `per_quiz` seconds are
+    left. Used where no background thread survives the request (Vercel).
+    A quiz is claimed first so two overlapping runs never write the same one;
+    a claim older than 15 minutes (a run that died) is released."""
+    import time
+    now = db.now()
+    conn.execute("UPDATE quizzes SET status = 'pending' WHERE status = 'working' AND created_at < ?",
+                 (now - STALE_CLAIM,))
+    conn.commit()
+    done = 0
+    while time.time() < deadline - per_quiz:
+        row = conn.execute("SELECT id, kind, params, quiz_date FROM quizzes WHERE status = 'pending'"
+                           " AND kind IN ('onthisday', 'range') ORDER BY id LIMIT 1").fetchone()
+        if not row:
+            break
+        # created_at doubles as the claim time while a quiz is being written
+        claimed = conn.execute("UPDATE quizzes SET status = 'working', created_at = ? WHERE id = ?"
+                               " AND status = 'pending'", (db.now(), row["id"])).rowcount
+        conn.commit()
+        if not claimed:
+            continue
+        try:
+            w, p, seed = history_spec(row["kind"], row["params"], row["quiz_date"])
+            fill_history_quiz(conn, row["id"], w, p, seed, ask)
+        except Exception:
+            log.exception("history quiz %s failed", row["id"])
+            conn.rollback()
+            conn.execute("UPDATE quizzes SET status = 'failed' WHERE id = ?", (row["id"],))
+            conn.commit()
+        done += 1
+    return done
+
+
 def generate_onthisday(conn, today=None, ask=None):
     today = today or date.today()
     qid, status, _ = ensure_quiz(conn, "onthisday", f"{today:%m-%d}", today.isoformat())
