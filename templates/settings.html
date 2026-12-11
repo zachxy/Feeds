@@ -1,0 +1,20 @@
+{% extends "base.html" %}
+{% block title %}settings - feeds{% endblock %}
+{% block body %}
+<h1>settings: my feed</h1>
+{% if msg %}<p><b>{{ msg }}</b> <a href="/my">see my feed</a></p>{% endif %}
+{% if not current_user() %}<p class="m">Not logged in: settings are stored in a cookie on this browser (up to {{ cookie_limit }} feeds). <a href="/login">Log in or make an account</a> to keep them anywhere; your choices carry over.</p>{% endif %}
+<form method="post" action="/settings"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="cats_form" value="1">
+<h2>whole categories</h2>
+<p>{% for c in CATEGORIES %}<label><input type="checkbox" name="cat" value="{{ c }}"{% if c in prefs.cats %} checked{% endif %}> {{ c }}</label> {% endfor %}</p>
+<input type="submit" value="save categories"></form>
+<h2>single feeds</h2>
+<p>Pick a category to list its feeds: {% for c in CATEGORIES %}<a href="/settings?in={{ c }}">{{ c }}</a> {% endfor %}</p>
+{% if scope_cat %}
+<form method="post" action="/settings?in={{ scope_cat }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="feeds_form" value="1">
+<p><b>{{ scope_cat }}</b> ({{ feeds|length }} feeds)</p>
+{% for f in feeds %}<input type="hidden" name="shown" value="{{ f.id }}"><label><input type="checkbox" name="feed" value="{{ f.id }}"{% if f.id in prefs.feeds %} checked{% endif %}> {{ f.title or f.url }}</label>{% if f.status != 'ok' %} <span class="bad">({{ f.status }})</span>{% endif %}<br>
+{% endfor %}
+<p><input type="submit" value="save {{ scope_cat }} feeds"></p></form>
+{% endif %}
+{% endblock %}

@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}archive status - feeds{% endblock %}
+{% block body %}
+<h1>archive status</h1>
+<p class="m">Database: {{ dialect }}, {{ '%.2f'|format(size / 1024 ** 3) }} GB.{% if warn %} <span class="bad">Over 10 GB: time to move to PostgreSQL (see README).</span>{% endif %}</p>
+<h2>items by source</h2>
+<div class="wrap"><table><tr><th>source</th><th>type</th><th>items</th><th>earliest</th><th>latest</th></tr>
+{% for s, k, n, lo, hi in per_source %}<tr><td>{{ s }}</td><td>{{ k }}</td><td>{{ n }}</td><td>{{ lo }}</td><td>{{ hi }}</td></tr>{% endfor %}</table></div>
+<h2>back-fill jobs</h2>
+{% if not jobs %}<p>None yet.</p>{% else %}
+<div class="wrap"><table><tr><th>#</th><th>source</th><th>state</th><th>progress</th><th>items added</th><th>errors</th><th>last message</th></tr>
+{% for j in jobs %}<tr><td>{{ j.id }}</td><td>{{ j.source }}</td><td>{{ j.state }}</td><td>{{ j.cursor }} / {{ j.units_total }}</td><td>{{ j.items_added }}</td><td>{{ j.errors }}</td><td>{{ j.last_message }}</td></tr>{% endfor %}</table></div>{% endif %}
+{% endblock %}

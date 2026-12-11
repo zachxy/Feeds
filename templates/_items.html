@@ -1,0 +1,12 @@
+{% macro item_line(i, show_source=True) -%}
+<li><a href="/i/{{ i.id }}">{{ i.title }}</a>{% if i.category == 'satire' %} <span class="sat">[satire]</span>{% endif %} <span class="m">[{{ KINDS[i.kind] }}] {% if show_source %}{% if i.feed_id %}<a href="/f/{{ i.feed_id }}">{{ i.feed_title or i.source_name or 'untitled' }}</a>{% else %}{{ i.source_name }}{% endif %} {% endif %}<i>via {{ SOURCES[i.source] }}</i>{% if i.category != 'satire' %} [<a href="/c/{{ i.category }}">{{ i.category }}</a>]{% endif %} {{ i|when }}{% if i.date_text %} <span title="{{ i.date_text }}">*</span>{% endif %}{% if i.link %} · <a href="{{ i.link }}" rel="noopener nofollow">original</a>{% endif %}</span></li>
+{%- endmacro %}
+{% macro items_list(entries, start, show_source=True) -%}
+<ol start="{{ start }}">
+{% for e in entries %}{% if e[0] == 'gap' %}<div class="gap">— no items between {{ e[1] }} and {{ e[2] }} —</div>
+{% else %}{{ item_line(e[1], show_source) }}
+{% endif %}{% endfor %}</ol>
+{%- endmacro %}
+{% macro pager(b, more) -%}
+<p>{% if b.page > 1 %}<a href="{{ b.qs(page=b.page - 1) }}">prev</a> {% endif %}{% if more %}<a href="{{ b.qs(page=b.page + 1) }}">next</a>{% endif %}</p>
+{%- endmacro %}

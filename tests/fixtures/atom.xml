@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<feed xmlns="http://www.w3.org/2005/Atom">
+  <title>Atom Science</title>
+  <link href="https://atom.example.org/"/>
+  <subtitle>Science stories</subtitle>
+  <updated>2026-12-09T12:00:00Z</updated>
+  <entry>
+    <title>Telescope finds water on distant moon</title>
+    <link href="https://atom.example.org/moon"/>
+    <id>urn:1</id>
+    <updated>2026-12-09T12:00:00Z</updated>
+    <summary>Researchers report signs of water vapor.</summary>
+    <content type="html">FULL ATOM CONTENT MUST NOT BE STORED</content>
+  </entry>
+</feed>

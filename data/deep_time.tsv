@@ -1,0 +1,15 @@
+# Deep-time milestones, labeled "curated" on the site. Each links to the
+# Wikipedia article that gives the figure. Columns, tab-separated:
+# years_ago	precision	uncertain	title	wikipedia_article	category
+13787000000	billion years	0	The Big Bang: the universe begins expanding	Big_Bang	science
+4568000000	billion years	0	The Solar System forms from a collapsing gas cloud	Formation_and_evolution_of_the_Solar_System	science
+4540000000	billion years	0	Earth forms	Age_of_Earth	science
+4510000000	billion years	1	A giant impact forms the Moon	Giant-impact_hypothesis	science
+3700000000	billion years	1	Earliest known evidence of life on Earth	Earliest_known_life_forms	science
+2400000000	billion years	1	Great Oxidation Event: oxygen builds up in the atmosphere	Great_Oxidation_Event	science
+538800000	million years	0	Cambrian explosion begins	Cambrian_explosion	science
+251900000	million years	0	Permian–Triassic extinction, the largest known mass extinction	Permian–Triassic_extinction_event	science
+66000000	million years	0	Cretaceous–Paleogene extinction ends the age of non-avian dinosaurs	Cretaceous–Paleogene_extinction_event	science
+300000	millennium	1	Earliest known Homo sapiens	Homo_sapiens	science
+12000	millennium	1	Farming begins in the Fertile Crescent (Neolithic Revolution)	Neolithic_Revolution	science
+5200	century	1	Writing appears in Mesopotamia (cuneiform)	Cuneiform	other

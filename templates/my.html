@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}my feed - feeds{% endblock %}
+{% block body %}
+<h1>my feed</h1>
+{% if prefs.views %}<p class="m">saved views: {% for v in prefs.views %}<a href="{{ v.query }}">{{ v.name }}</a>
+<form class="inl" method="post" action="/views"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="delete"><input type="hidden" name="name" value="{{ v.name }}"><input type="submit" value="x" title="delete"></form>{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% if empty %}
+<p>Your feed is empty. <a href="/settings">Choose categories and feeds</a> to fill it.{% if not current_user() %} Your choices are kept in a cookie on this browser; <a href="/login">make an account</a> to keep them anywhere.{% endif %}</p>
+{% else %}
+<p class="m">{{ prefs.cats|length }} categories, {{ prefs.feeds|length }} feeds · <a href="/settings">change</a></p>
+{% include "_browse.html" %}
+{% include "_results.html" %}
+{% endif %}
+{% endblock %}

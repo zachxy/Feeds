@@ -1,0 +1,35 @@
+# Satirical news websites. One per line: site URL, then a tab and a name.
+# Compiled from Wikipedia's "List of satirical news websites"
+# (https://en.wikipedia.org/wiki/List_of_satirical_news_websites).
+# scripts/seed.py also pulls the live Wikipedia list when it can reach it, and
+# takes extra files with --satire-file (for example Salvatore Attardo's list,
+# which is CC BY-NC-SA: non-commercial use only).
+# Any feed whose site is in this file is labeled satire, whichever list it came from.
+https://theonion.com	The Onion
+https://babylonbee.com	The Babylon Bee
+https://clickhole.com	ClickHole
+https://thehardtimes.net	The Hard Times
+https://reductress.com	Reductress
+https://duffelblog.com	Duffel Blog
+https://www.thebeaverton.com	The Beaverton
+https://www.thedailymash.co.uk	The Daily Mash
+https://newsthump.com	NewsThump
+https://waterfordwhispersnews.com	Waterford Whispers News
+https://www.theshovel.com.au	The Shovel
+https://www.betootaadvocate.com	The Betoota Advocate
+https://chaser.com.au	The Chaser
+https://www.der-postillon.com	Der Postillon
+https://www.legorafi.fr	Le Gorafi
+https://www.elmundotoday.com	El Mundo Today
+https://www.eldeforma.com	El Deforma
+https://www.sensacionalista.com.br	Sensacionalista
+https://www.lercio.it	Lercio
+https://speld.nl	De Speld
+https://rokokoposten.dk	Rokokoposten
+https://www.dailybonnet.com	The Daily Bonnet
+https://hard-drive.net	Hard Drive
+https://www.newsbiscuit.com	NewsBiscuit
+https://www.thespoof.com	The Spoof
+https://weeklyworldnews.com	Weekly World News
+https://southendnewsnetwork.net	Southend News Network
+https://www.fakingnews.com	Faking News

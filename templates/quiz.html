@@ -1,0 +1,36 @@
+{% extends "base.html" %}
+{% block title %}quiz - feeds{% endblock %}
+{% block head %}{% endblock %}
+{% block body %}
+<p class="m">quizzes: <a href="/quiz">today's news</a> · <a href="/quiz/history">this day in history</a> · <a href="/quiz/range">pick a date range</a></p>
+{% if not quiz %}
+<p>No quiz yet. {% if daily %}A news quiz is made every morning at 6:00 from the day's headlines.{% else %}History quizzes are written from the timeline when asked; this server can't write one right now.{% endif %}</p>
+{% elif quiz.status == 'pending' %}
+<h1>{{ title }}</h1>
+<p>This quiz is being written. It takes a minute or two; <a href="{{ request.path }}">reload this page</a>.</p>
+{% elif quiz.status == 'failed' %}
+<h1>{{ title }}</h1>
+<p>No questions could be written for this one: there may be too few suitable items on record. Try a wider date range.</p>
+{% else %}
+<h1>{{ title }}{% if daily and quiz.quiz_date != today %} (not today){% endif %}</h1>
+<p class="m">Questions are written by an AI model only from text stored here (headlines, summaries, encyclopedia entries), and each links to its sources. Satire and opinion are never used.</p>
+{% if results is not none %}<p><b>Score: {{ score }} / {{ questions|length }}</b> · <a href="{{ action }}">try again</a></p>{% endif %}
+<form method="post" action="{{ action }}">
+{% for q in questions %}{% set qi = loop.index0 %}
+<fieldset>
+<b>{{ loop.index }}. {{ q.question }}</b><br>
+{% for o in q.options %}<label><input type="radio" name="q{{ q.id }}" value="{{ loop.index0 }}"{% if results is not none and results[qi] == loop.index0 %} checked{% endif %}{% if results is not none %} disabled{% endif %}> {{ o }}</label>{% if results is not none and loop.index0 == q.answer_index %} ✓{% endif %}<br>
+{% endfor %}
+{% if results is not none %}
+{% if results[qi] == q.answer_index %}<span class="ok">right</span>{% elif results[qi] is none %}<span class="bad">no answer</span>{% else %}<span class="bad">wrong</span>{% endif %}
+— {{ q.explanation }}<br>
+<span class="m">sources: {% for s in q.sources %}<a href="{{ s.link }}" rel="noopener nofollow">{{ s.source or s.title }}</a>{{ ', ' if not loop.last }}{% endfor %}</span>
+{% endif %}
+</fieldset>
+{% endfor %}
+{% if results is none %}<input type="submit" value="check answers">{% endif %}
+</form>
+{% endif %}
+{% if daily and past %}<h2>past news quizzes</h2>
+<ul>{% for p in past %}<li><a href="/quiz/{{ p.quiz_date }}">{{ p.quiz_date }}</a></li>{% endfor %}</ul>{% endif %}
+{% endblock %}

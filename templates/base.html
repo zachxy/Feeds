@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>{% block title %}feeds{% endblock %}</title>
+<style>
+body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+       background: #fff; color: #000; margin: 8px; font-size: 15px; line-height: 1.35; }
+.hdr { border-bottom: 1px solid #999; padding-bottom: 4px; margin-bottom: 8px; }
+.hdr b { font-size: 17px; }
+.foot { border-top: 1px solid #999; margin-top: 12px; padding-top: 4px; font-size: 13px; color: #555; }
+ol, ul { padding-left: 2em; margin: 4px 0; }
+li { margin: 3px 0; }
+.m { color: #666; font-size: 13px; }
+.sat { font-weight: bold; }
+h1 { font-size: 18px; margin: 6px 0; }
+h2 { font-size: 16px; margin: 10px 0 4px; }
+table { border-collapse: collapse; font-size: 13px; }
+th, td { text-align: left; padding: 2px 8px 2px 0; border-bottom: 1px solid #ddd; vertical-align: top; }
+.wrap { overflow-x: auto; }
+.ok { color: #060; }
+.bad { color: #a00; }
+fieldset { border: 0; padding: 0; margin: 0 0 10px; }
+.hp { display: none; }
+p { max-width: 45em; }
+.ctl { font-size: 13px; margin: 4px 0; line-height: 1.9; }
+.ctl input[type=text] { width: 7em; }
+.inl { display: inline; }
+.gap { color: #666; font-size: 13px; font-style: italic; }
+.art img { max-width: 100%; height: auto; }
+.art p, .art blockquote, .art pre { max-width: 40em; }
+.art pre { white-space: pre-wrap; }
+.near { padding-left: 0; list-style: none; }
+</style>
+</head>
+<body>
+<div class="hdr"><a href="/"><b>feeds</b></a> |
+{% for c in NAV %}<a href="/c/{{ c }}">{{ c }}</a> | {% endfor %}<a href="/quiz">quiz</a> | <a href="/feeds">all feeds</a> | <a href="/about">about</a></div>
+{% block body %}{% if message %}<p>{{ message }}</p>{% endif %}{% endblock %}
+<div class="foot">more: {% for c in CATEGORIES if c not in NAV %}<a href="/c/{{ c }}">{{ c }}</a> {% endfor %}| <a href="/onthisday">on this day</a> | <a href="/my">my feed</a> | <a href="/settings">settings</a> |
+{% set u = current_user() %}{% if u %}{{ u.username }} <form class="inl" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="submit" value="log out"></form>{% else %}<a href="/login">log in</a>{% endif %}
+| <a href="/status">archive status</a> | <a href="/submit">suggest a feed</a></div>
+</body>
+</html>

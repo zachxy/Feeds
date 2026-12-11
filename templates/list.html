@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ heading ~ ' - ' if heading }}feeds{% endblock %}
+{% block body %}
+{% if feed %}
+<h1>{{ heading }}{% if feed.category == 'satire' %} <span class="sat">[satire]</span>{% endif %}</h1>
+<p class="m">{% if feed.site_url %}<a href="{{ feed.site_url }}" rel="noopener nofollow">{{ feed.site_url }}</a> · {% endif %}<a href="{{ feed.url }}" rel="noopener nofollow">feed</a> · [<a href="/c/{{ feed.category }}">{{ feed.category }}</a>]{% if feed.needs_review %} (category guessed, not yet reviewed){% endif %}
+· status: <span class="{{ 'ok' if feed.status == 'ok' else 'bad' }}">{{ feed.status }}</span>
+· last fetched {{ feed.last_fetched_at|ago }}{% if feed.last_error %} · last error: {{ feed.last_error }}{% endif %}</p>
+{% elif heading %}<h1>{{ heading }}</h1>{% endif %}
+{% if intro %}<p class="m">{{ intro }}</p>{% endif %}
+{% include "_browse.html" %}
+{% include "_results.html" %}
+{% endblock %}

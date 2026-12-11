@@ -1,0 +1,189 @@
+"""Simple accounts (username + password) and "my feed" preferences.
+
+Logged-in users keep preferences in the database. Visitors without an
+account get the same features stored in Flask's signed session cookie.
+"""
+import re
+import secrets
+
+from flask import abort, request, session
+from werkzeug.security import check_password_hash, generate_password_hash
+
+from . import config, db
+
+USERNAME = re.compile(r"^[A-Za-z0-9_-]{3,30}$")
+MAX_FAILURES = 10
+FAILURE_WINDOW = 15 * 60
+MAX_COOKIE_FEEDS = 200
+MAX_VIEWS = 50
+
+
+class AccountError(ValueError):
+    pass
+
+
+# ---------------------------------------------------------------- CSRF
+
+def csrf_token():
+    if "csrf" not in session:
+        session["csrf"] = secrets.token_urlsafe(24)
+    return session["csrf"]
+
+
+def check_csrf():
+    sent = request.form.get("csrf", "")
+    if not sent or not secrets.compare_digest(sent, session.get("csrf", "")):
+        abort(400, "form expired; go back, reload and try again")
+
+
+# ---------------------------------------------------------------- users
+
+def create_user(conn, username, password):
+    if not USERNAME.match(username or ""):
+        raise AccountError("Usernames are 3–30 letters, digits, _ or -.")
+    if len(password or "") < 8:
+        raise AccountError("Passwords need at least 8 characters.")
+    if conn.execute("SELECT 1 FROM users WHERE lower(username) = lower(?)", (username,)).fetchone():
+        raise AccountError("That username is taken.")
+    uid = conn.execute("INSERT INTO users (username, pw_hash, created_at) VALUES (?,?,?) RETURNING id",
+                       (username, generate_password_hash(password), db.now())).fetchone()[0]
+    conn.commit()
+    return uid
+
+
+def authenticate(conn, username, password):
+    """Returns user id or raises AccountError. Locks a username for 15
+    minutes after 10 failed tries."""
+    now = db.now()
+    key = (username or "").lower()
+    fails = conn.execute("SELECT COUNT(*) FROM login_failures WHERE username = ? AND ts > ?",
+                         (key, now - FAILURE_WINDOW)).fetchone()[0]
+    if fails >= MAX_FAILURES:
+        raise AccountError("Too many failed logins. Try again in 15 minutes.")
+    row = conn.execute("SELECT id, pw_hash FROM users WHERE lower(username) = ?", (key,)).fetchone()
+    if row and check_password_hash(row["pw_hash"], password or ""):
+        conn.execute("DELETE FROM login_failures WHERE username = ?", (key,))
+        conn.commit()
+        return row["id"]
+    conn.execute("INSERT INTO login_failures (username, ts) VALUES (?,?)", (key, now))
+    conn.commit()
+    raise AccountError("Wrong username or password.")
+
+
+def login(uid, username):
+    prefs = session.get("prefs")
+    session.clear()
+    session["uid"], session["username"] = uid, username
+    if prefs:
+        session["carry_prefs"] = prefs   # merged into the account by the caller
+
+
+def current_user():
+    if "uid" in session:
+        return {"id": session["uid"], "username": session.get("username", "")}
+    return None
+
+
+# ---------------------------------------------------------------- prefs
+
+def _cookie_prefs():
+    p = session.get("prefs") or {}
+    return {"feeds": [int(x) for x in p.get("feeds", [])][:MAX_COOKIE_FEEDS],
+            "cats": [c for c in p.get("cats", []) if c in config.CATEGORIES],
+            "views": p.get("views", [])[:MAX_VIEWS]}
+
+
+def get_prefs(conn, user):
+    if not user:
+        return _cookie_prefs()
+    uid = user["id"]
+    return {
+        "feeds": [r[0] for r in conn.execute("SELECT feed_id FROM user_feeds WHERE user_id=?", (uid,))],
+        "cats": [r[0] for r in conn.execute("SELECT category FROM user_categories WHERE user_id=?", (uid,))],
+        "views": [{"id": r["id"], "name": r["name"], "query": r["query"]} for r in conn.execute(
+            "SELECT id, name, query FROM saved_views WHERE user_id=? ORDER BY name", (uid,))],
+    }
+
+
+def set_selection(conn, user, cats=None, feeds=None, feed_scope=None):
+    """Replace chosen categories and/or the chosen feeds within feed_scope
+    (the feed ids shown on the settings page; None = all)."""
+    cats = [c for c in (cats or []) if c in config.CATEGORIES] if cats is not None else None
+    if not user:
+        p = _cookie_prefs()
+        if cats is not None:
+            p["cats"] = cats
+        if feeds is not None:
+            keep = [f for f in p["feeds"] if feed_scope is not None and f not in feed_scope]
+            p["feeds"] = (keep + list(feeds))[:MAX_COOKIE_FEEDS]
+        session["prefs"] = p
+        return
+    uid = user["id"]
+    if cats is not None:
+        conn.execute("DELETE FROM user_categories WHERE user_id=?", (uid,))
+        for c in cats:
+            conn.execute("INSERT OR IGNORE INTO user_categories (user_id, category) VALUES (?,?)", (uid, c))
+    if feeds is not None:
+        if feed_scope is None:
+            conn.execute("DELETE FROM user_feeds WHERE user_id=?", (uid,))
+        else:
+            for f in feed_scope:
+                conn.execute("DELETE FROM user_feeds WHERE user_id=? AND feed_id=?", (uid, f))
+        for f in feeds:
+            conn.execute("INSERT OR IGNORE INTO user_feeds (user_id, feed_id)"
+                         " SELECT ?, id FROM feeds WHERE id = ?", (uid, f))
+    conn.commit()
+
+
+def valid_view_query(q):
+    """Only local list pages may be saved (no open redirects)."""
+    return bool(re.match(r"^/(?!/)[A-Za-z0-9/_-]*(\?[^\s]*)?$", q or "")) and len(q) < 1000
+
+
+def save_view(conn, user, name, query):
+    name = (name or "").strip()[:60]
+    if not name:
+        raise AccountError("Give the view a name.")
+    if not valid_view_query(query):
+        raise AccountError("That page can't be saved as a view.")
+    if not user:
+        p = _cookie_prefs()
+        p["views"] = [v for v in p["views"] if v["name"] != name]
+        if len(p["views"]) >= MAX_VIEWS:
+            raise AccountError("Too many saved views.")
+        p["views"].append({"name": name, "query": query})
+        p["views"].sort(key=lambda v: v["name"].lower())
+        session["prefs"] = p
+        return
+    conn.execute("DELETE FROM saved_views WHERE user_id=? AND name=?", (user["id"], name))
+    conn.execute("INSERT INTO saved_views (user_id, name, query, created_at) VALUES (?,?,?,?)",
+                 (user["id"], name, query, db.now()))
+    conn.commit()
+
+
+def delete_view(conn, user, name):
+    if not user:
+        p = _cookie_prefs()
+        p["views"] = [v for v in p["views"] if v["name"] != name]
+        session["prefs"] = p
+        return
+    conn.execute("DELETE FROM saved_views WHERE user_id=? AND name=?", (user["id"], name))
+    conn.commit()
+
+
+def merge_cookie_prefs(conn, user):
+    """After login/registration, copy what the visitor chose before."""
+    p = session.pop("carry_prefs", None)
+    if not p or not user:
+        return
+    have = get_prefs(conn, user)
+    if p.get("cats"):
+        set_selection(conn, user, cats=sorted(set(have["cats"]) | set(p["cats"])))
+    if p.get("feeds"):
+        new = [f for f in p["feeds"] if f not in have["feeds"]]
+        set_selection(conn, user, feeds=new, feed_scope=new)
+    for v in p.get("views", []):
+        try:
+            save_view(conn, user, v["name"], v["query"])
+        except AccountError:
+            pass

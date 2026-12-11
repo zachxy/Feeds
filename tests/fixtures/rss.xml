@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:content="http://purl.org/rss/1.0/modules/content/">
+<channel>
+  <title>Example News</title>
+  <link>https://example.com/</link>
+  <description>Example &amp; news</description>
+  <item>
+    <title>City council approves new budget</title>
+    <link>https://example.com/budget?utm_source=rss&amp;id=7</link>
+    <description><![CDATA[<p>The council <b>voted 7-2</b> on Tuesday to approve the budget. LONGTEXT</p>]]></description>
+    <content:encoded><![CDATA[<p>FULL ARTICLE TEXT FROM THE FEED, WHICH IS LONGER THAN THE SHORT DESCRIPTION</p>]]></content:encoded>
+    <pubDate>Wed, 09 Dec 2026 10:00:00 GMT</pubDate>
+  </item>
+  <item>
+    <title>Library reopens after renovation</title>
+    <link>https://example.com/library</link>
+    <pubDate>Wed, 09 Dec 2026 08:00:00 GMT</pubDate>
+  </item>
+  <item>
+    <title></title>
+    <link></link>
+  </item>
+</channel>
+</rss>

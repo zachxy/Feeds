@@ -1,0 +1,470 @@
+"""Server-rendered pages. No JavaScript."""
+import logging
+import random
+import re
+import time
+from concurrent.futures import ThreadPoolExecutor
+from datetime import date, datetime, timezone
+
+from flask import (Flask, abort, g, redirect, render_template, request, session, url_for)
+
+from . import accounts, browse, config, db, hdate, llm, quiz, reader
+from .items import KINDS, SOURCES
+
+log = logging.getLogger(__name__)
+NAV = ["news", "satire", "science", "tech", "local"]
+FEED_SORTS = {
+    "name": "lower(f.title)", "site": "f.site_url", "category": "f.category",
+    "items": "item_count", "updated": "f.last_item_at", "status": "f.status",
+}
+RECENT_SECONDS = 7 * 86400
+
+
+def time_ago(ts, now=None):
+    if not ts:
+        return "never"
+    s = max(0, (now or int(time.time())) - int(ts))
+    if s < 60:
+        return "just now"
+    if s < 3600:
+        return f"{s // 60} min ago"
+    if s < 86400:
+        return f"{s // 3600} hr ago"
+    d = s // 86400
+    return f"{d} day{'s' if d != 1 else ''} ago"
+
+
+def when(r):
+    """Relative time for fresh timestamped headlines, else the date at its precision."""
+    if r["precision"] == "second" and r["published_at"] and time.time() - r["published_at"] < RECENT_SECONDS:
+        return time_ago(r["published_at"])
+    return hdate.format_row(r)
+
+
+def create_app(db_path=None):
+    app = Flask(__name__, template_folder=config.BASE_DIR + "/templates")
+    app.config["DB_PATH"] = db_path
+    app.config.setdefault("QUIZ_SYNC", False)      # tests: generate quizzes inline
+    app.config.setdefault("QUIZ_ASK", None)        # tests: fake LLM
+    app.config.setdefault("READER_CLIENT", None)   # HTTP client for Wikipedia / Chronicling America text
+    app.config["RANGE_QUIZ_DAILY_LIMIT"] = int(config.env("RANGE_QUIZ_DAILY_LIMIT", "20"))
+    app.jinja_env.filters["ago"] = time_ago
+    app.jinja_env.filters["when"] = when
+    app.jinja_env.filters["hdate"] = hdate.format_row
+    app.jinja_env.globals.update(NAV=NAV, CATEGORIES=config.CATEGORIES, KINDS=KINDS,
+                                 SOURCES=SOURCES, SORTS=browse.SORTS, ZOOMS=[z for z, _ in browse.ZOOMS],
+                                 csrf_token=accounts.csrf_token, current_user=accounts.current_user)
+    executor = ThreadPoolExecutor(max_workers=1)
+
+    c = db.connect(db_path)
+    db.init(c)
+    app.secret_key = db.secret_key(c)
+    db.check_size(c, db_path)
+    c.close()
+    app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
+                      PERMANENT_SESSION_LIFETIME=365 * 86400)
+
+    def conn():
+        if "conn" not in g:
+            g.conn = db.connect(app.config["DB_PATH"])
+        return g.conn
+
+    @app.teardown_appcontext
+    def close(_exc):
+        c = g.pop("conn", None)
+        if c is not None:
+            c.close()
+
+    @app.before_request
+    def csrf():
+        session.permanent = True
+        if request.method == "POST" and request.endpoint in (
+                "login", "logout", "settings", "views", "range_quiz"):
+            accounts.check_csrf()
+
+    @app.after_request
+    def headers(resp):
+        # Article pages show the publisher's own images (https only); no
+        # other page loads anything from elsewhere.
+        img = " img-src https:;" if request.endpoint == "item" else ""
+        resp.headers.setdefault("Content-Security-Policy",
+                                "default-src 'none';" + img + " style-src 'unsafe-inline'; form-action 'self'")
+        resp.headers.setdefault("Referrer-Policy", "no-referrer")
+        resp.headers.setdefault("X-Content-Type-Options", "nosniff")
+        resp.headers.setdefault("X-Frame-Options", "DENY")
+        return resp
+
+    # ------------------------------------------------------------ lists
+
+    def list_page(heading, extra=None, fixed_cat=None, keep=None, intro=None, feed=None,
+                  template="list.html", **more_ctx):
+        b = browse.Browse(request.args, fixed_cat=fixed_cat, keep=keep)
+        zoom = request.args.get("zoom")
+        ctx = dict(b=b, heading=heading, intro=intro, feed=feed, zoom=None, items=[], more=False,
+                   nearest=None, new_seed=random.randrange(1, 2 ** 31), save_query=_save_query(),
+                   **more_ctx)
+        if b.errors:
+            return render_template(template, **ctx)
+        if zoom in dict(browse.ZOOMS):
+            rows, truncated = browse.zoom_counts(conn(), b, zoom, extra)
+            ctx.update(zoom=zoom, zoom_rows=rows, zoom_truncated=truncated)
+            return render_template(template, **ctx)
+        rows, more = b.items(conn(), extra)
+        ctx.update(items=browse.with_gaps(rows, b.sort), more=more)
+        if not rows and b.page == 1:
+            before, after = b.neighbours(conn(), extra)
+            ctx["nearest"] = [(label, r, b.qs(**dict(zip(("from", "to"), browse.period_link_for(r)), page=None)))
+                              for label, r in (("earlier", before), ("later", after)) if r]
+        return render_template(template, **ctx)
+
+    def _save_query():
+        args = [(k, v) for k, v in request.args.items(multi=True) if k not in ("page", "zoom") and v]
+        from urllib.parse import urlencode
+        return request.path + ("?" + urlencode(args) if args else "")
+
+    @app.route("/")
+    def home():
+        return list_page(None)
+
+    @app.route("/c/<name>")
+    def category(name):
+        if name not in config.CATEGORIES:
+            abort(404)
+        intro = None
+        if name == "satire":
+            intro = "Everything on this page is satire: jokes written to look like news. None of it is true reporting."
+        return list_page(name, fixed_cat=name, intro=intro)
+
+    @app.route("/f/<int:feed_id>")
+    def feed(feed_id):
+        f = conn().execute("SELECT * FROM feeds WHERE id = ?", (feed_id,)).fetchone()
+        if not f:
+            abort(404)
+        return list_page(f["title"] or f["url"], extra=[("i.feed_id = ?", (feed_id,))], feed=f)
+
+    @app.route("/onthisday")
+    def onthisday():
+        today = datetime.now(timezone.utc).date()
+        try:
+            month = int(request.args.get("month", today.month))
+            day = int(request.args.get("day", today.day))
+            date(2000, month, day)
+        except ValueError:
+            abort(404)
+        extra = [("i.month = ? AND i.day = ? AND i.precision IN ('day','second')", (month, day))]
+        heading = f"on this day: {hdate.MONTHS[month - 1]} {day}"
+        return list_page(heading, extra=extra, keep={"month": month, "day": day},
+                         intro="Items dated this month and day, from every year on record.")
+
+    @app.route("/my")
+    def my():
+        user = accounts.current_user()
+        prefs = accounts.get_prefs(conn(), user)
+        if not prefs["feeds"] and not prefs["cats"]:
+            return render_template("my.html", prefs=prefs, empty=True)
+        parts, params = [], []
+        if prefs["feeds"]:
+            parts.append("i.feed_id IN (%s)" % ",".join("?" * len(prefs["feeds"])))
+            params += prefs["feeds"]
+        if prefs["cats"]:
+            parts.append("i.category IN (%s)" % ",".join("?" * len(prefs["cats"])))
+            params += prefs["cats"]
+        return list_page("my feed", extra=[("(" + " OR ".join(parts) + ")", params)],
+                         template="my.html", prefs=prefs, empty=False)
+
+    # ------------------------------------------------------------ reader view
+
+    def reader_client():
+        if app.config["READER_CLIENT"] is None:
+            from .polite import PoliteClient
+            # Documented APIs only (Wikipedia, Library of Congress); one request
+            # a second per host, and a short timeout because a reader is waiting.
+            app.config["READER_CLIENT"] = PoliteClient(min_interval=1.0, respect_robots=False,
+                                                       timeout=8, max_bytes=5 * 1024 ** 2)
+        return app.config["READER_CLIENT"]
+
+    @app.route("/i/<int:item_id>")
+    def item(item_id):
+        i = conn().execute("SELECT i.*, f.title AS feed_title FROM items i LEFT JOIN feeds f ON f.id = i.feed_id"
+                           " WHERE i.id = ?", (item_id,)).fetchone()
+        if not i:
+            abort(404)
+        body = reader.get(conn(), i, reader_client())
+        credit = None
+        if body:
+            credit = reader.LICENSES.get(body["license"], "").format(
+                name=i["feed_title"] or i["source_name"] or "the publisher")
+        before = conn().execute("SELECT i.*, f.title AS feed_title FROM items i LEFT JOIN feeds f ON f.id = i.feed_id"
+                                " WHERE i.sort_key < ? OR (i.sort_key = ? AND i.id < ?)"
+                                " ORDER BY i.sort_key DESC, i.id DESC LIMIT 5",
+                                (i["sort_key"], i["sort_key"], i["id"])).fetchall()
+        after = conn().execute("SELECT i.*, f.title AS feed_title FROM items i LEFT JOIN feeds f ON f.id = i.feed_id"
+                               " WHERE i.sort_key > ? OR (i.sort_key = ? AND i.id > ?)"
+                               " ORDER BY i.sort_key, i.id LIMIT 5",
+                               (i["sort_key"], i["sort_key"], i["id"])).fetchall()
+        return render_template("item.html", i=i, body=body, credit=credit, lazy=reader.lazy_kind(i),
+                               nearby=list(reversed(before)) + [None] + list(after))
+
+    # ------------------------------------------------------------ feeds
+
+    @app.route("/feeds")
+    def feeds():
+        sort = request.args.get("sort", "name")
+        if sort not in FEED_SORTS:
+            sort = "name"
+        direction = "desc" if request.args.get("dir") == "desc" else "asc"
+        rows = conn().execute(
+            "SELECT f.*, (SELECT COUNT(*) FROM items i WHERE i.feed_id = f.id) AS item_count"
+            f" FROM feeds f ORDER BY {FEED_SORTS[sort]} {direction.upper()}, f.id").fetchall()
+        return render_template("feeds.html", feeds=rows, sort=sort, dir=direction)
+
+    # ------------------------------------------------------------ quizzes
+
+    def run_async(fn, *args):
+        def job():
+            c = db.connect(app.config["DB_PATH"])
+            try:
+                fn(c, *args)
+            except Exception:
+                log.exception("quiz generation failed")
+            finally:
+                c.close()
+        if app.config["QUIZ_SYNC"]:
+            job()
+        else:
+            executor.submit(job)
+
+    def can_generate():
+        return app.config["QUIZ_ASK"] is not None or llm.available()
+
+    def past_daily():
+        return conn().execute("SELECT quiz_date FROM quizzes WHERE kind = 'daily' AND status = 'ready'"
+                              " ORDER BY quiz_date DESC LIMIT 60").fetchall()
+
+    def show_quiz(q, questions, title, action, **extra):
+        results = None
+        if request.method == "POST" and q:
+            results = []
+            for qu in questions:
+                raw = request.form.get(f"q{qu['id']}")
+                results.append(int(raw) if raw in ("0", "1", "2", "3") else None)
+        score = sum(1 for qu, ch in zip(questions, results or []) if ch == qu["answer_index"])
+        return render_template("quiz.html", quiz=q, questions=questions, results=results, score=score,
+                               title=title, action=action, past=past_daily(),
+                               today=date.today().isoformat(), **extra)
+
+    @app.route("/quiz")
+    def quiz_today():
+        today = date.today().isoformat()
+        q, questions = quiz.load(conn(), today)
+        if not q:
+            row = conn().execute("SELECT quiz_date FROM quizzes WHERE kind = 'daily' AND status = 'ready'"
+                                 " ORDER BY quiz_date DESC LIMIT 1").fetchone()
+            if row:
+                q, questions = quiz.load(conn(), row["quiz_date"])
+        title = f"news quiz for {q['quiz_date']}" if q else "news quiz"
+        return show_quiz(q, questions, title, f"/quiz/{q['quiz_date']}" if q else "", daily=True)
+
+    @app.route("/quiz/<quiz_date>", methods=["GET", "POST"])
+    def quiz_day(quiz_date):
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", quiz_date):
+            abort(404)
+        q, questions = quiz.load(conn(), quiz_date)
+        if not q:
+            abort(404)
+        return show_quiz(q, questions, f"news quiz for {quiz_date}", request.path, daily=True)
+
+    @app.route("/quiz/history", methods=["GET", "POST"])
+    @app.route("/quiz/history/<quiz_date>", methods=["GET", "POST"])
+    def history_quiz(quiz_date=None):
+        today = date.today()
+        if quiz_date:
+            try:
+                d = date.fromisoformat(quiz_date)
+            except ValueError:
+                abort(404)
+        else:
+            d = today
+        q, questions = quiz.load(conn(), d.isoformat(), "onthisday", f"{d:%m-%d}")
+        if not q and d == today and can_generate():
+            qid, status, created = quiz.ensure_quiz(conn(), "onthisday", f"{d:%m-%d}", d.isoformat())
+            if created:
+                w, p = quiz.onthisday_where(d.month, d.day, d.year)
+                run_async(quiz.fill_history_quiz, qid, w, p, d.toordinal(), app.config["QUIZ_ASK"])
+            q, questions = quiz.load_by_id(conn(), qid)
+        elif not q and quiz_date:
+            abort(404)
+        title = f"this day in history: {hdate.MONTHS[d.month - 1]} {d.day}"
+        return show_quiz(q, questions, title, request.path)
+
+    @app.route("/quiz/range", methods=["GET", "POST"])
+    def range_quiz():
+        err = None
+        if request.method == "POST":
+            f, t = request.form.get("from", "").strip(), request.form.get("to", "").strip()
+            try:
+                lo = hdate.period_bounds(f)
+                hi = hdate.period_bounds(t)
+                if not lo or not hi:
+                    raise hdate.DateError("give both a 'from' and a 'to' date")
+            except hdate.DateError as e:
+                err = str(e)
+            else:
+                lo, hi = lo[0], hi[1]
+                params = f"{lo}..{hi}"
+                today = date.today().isoformat()
+                existing = conn().execute("SELECT id FROM quizzes WHERE kind='range' AND params=? AND quiz_date=?",
+                                          (params, today)).fetchone()
+                if existing:
+                    return redirect(url_for("range_quiz_show", qid=existing[0]))
+                start_of_day = int(datetime.combine(date.today(), datetime.min.time()).timestamp())
+                made_today = conn().execute("SELECT COUNT(*) FROM quizzes WHERE kind='range' AND created_at >= ?",
+                                            (start_of_day,)).fetchone()[0]
+                if not can_generate():
+                    err = "Quiz writing isn't set up on this server (no API key)."
+                elif made_today >= app.config["RANGE_QUIZ_DAILY_LIMIT"]:
+                    err = "The daily limit for new range quizzes is reached. Try again tomorrow."
+                else:
+                    qid, status, created = quiz.ensure_quiz(conn(), "range", params, today)
+                    if created:
+                        w, p = quiz.range_where(lo, hi)
+                        run_async(quiz.fill_history_quiz, qid, w, p, lo % 2 ** 31 + hi % 997,
+                                  app.config["QUIZ_ASK"])
+                    return redirect(url_for("range_quiz_show", qid=qid))
+        recent = conn().execute("SELECT id, params, quiz_date FROM quizzes WHERE kind='range' AND status='ready'"
+                                " ORDER BY id DESC LIMIT 20").fetchall()
+        recent = [(r["id"], _range_label(r["params"]), r["quiz_date"]) for r in recent]
+        return render_template("range_quiz.html", err=err, recent=recent)
+
+    def _range_label(params):
+        try:
+            lo, hi = map(int, params.split(".."))
+        except ValueError:
+            return params
+        return f"{browse.label_for_key(lo)} to {browse.label_for_key(hi)}"
+
+    @app.route("/quiz/r/<int:qid>", methods=["GET", "POST"])
+    def range_quiz_show(qid):
+        q, questions = quiz.load_by_id(conn(), qid)
+        if not q or q["kind"] != "range":
+            abort(404)
+        return show_quiz(q, questions, "history quiz: " + _range_label(q["params"]), request.path)
+
+    # ------------------------------------------------------------ accounts
+
+    @app.route("/login", methods=["GET", "POST"])
+    def login():
+        err = None
+        if request.method == "POST":
+            user, pw = request.form.get("username", "").strip(), request.form.get("password", "")
+            try:
+                if request.form.get("action") == "register":
+                    if pw != request.form.get("password2", ""):
+                        raise accounts.AccountError("The two passwords don't match.")
+                    uid = accounts.create_user(conn(), user, pw)
+                else:
+                    uid = accounts.authenticate(conn(), user, pw)
+            except accounts.AccountError as e:
+                err = str(e)
+            else:
+                row = conn().execute("SELECT username FROM users WHERE id = ?", (uid,)).fetchone()
+                accounts.login(uid, row["username"])
+                accounts.merge_cookie_prefs(conn(), accounts.current_user())
+                return redirect("/my")
+        return render_template("login.html", err=err)
+
+    @app.route("/logout", methods=["POST"])
+    def logout():
+        session.clear()
+        return redirect("/")
+
+    @app.route("/settings", methods=["GET", "POST"])
+    def settings():
+        user = accounts.current_user()
+        scope_cat = request.values.get("in", "")
+        if scope_cat not in config.CATEGORIES:
+            scope_cat = ""
+        msg = None
+        if request.method == "POST":
+            if "cats_form" in request.form:
+                accounts.set_selection(conn(), user, cats=request.form.getlist("cat"))
+            if "feeds_form" in request.form:
+                shown = [int(x) for x in request.form.getlist("shown") if x.isdigit()]
+                chosen = [int(x) for x in request.form.getlist("feed") if x.isdigit() and int(x) in shown]
+                accounts.set_selection(conn(), user, feeds=chosen, feed_scope=shown)
+            msg = "Saved."
+        prefs = accounts.get_prefs(conn(), user)
+        feeds = []
+        if scope_cat:
+            feeds = conn().execute("SELECT id, title, url, status FROM feeds WHERE category = ?"
+                                   " ORDER BY lower(title)", (scope_cat,)).fetchall()
+        return render_template("settings.html", prefs=prefs, feeds=feeds, scope_cat=scope_cat, msg=msg,
+                               cookie_limit=accounts.MAX_COOKIE_FEEDS)
+
+    @app.route("/views", methods=["POST"])
+    def views():
+        user = accounts.current_user()
+        name = request.form.get("name", "")
+        try:
+            if request.form.get("action") == "delete":
+                accounts.delete_view(conn(), user, name)
+                return redirect("/my")
+            query = request.form.get("query", "")
+            accounts.save_view(conn(), user, name, query)
+            return redirect(query)
+        except accounts.AccountError as e:
+            return render_template("base.html", message=str(e)), 400
+
+    # ------------------------------------------------------------ misc
+
+    @app.route("/submit", methods=["GET", "POST"])
+    def submit():
+        msg = err = None
+        if request.method == "POST":
+            url = request.form.get("url", "").strip()
+            note = request.form.get("note", "").strip()[:500]
+            if request.form.get("website"):  # honeypot field, hidden from people
+                msg = "Thanks."
+            elif not re.match(r"^https?://[^\s/]+\.[^\s]+$", url) or len(url) > 500:
+                err = "Please enter a full http:// or https:// URL."
+            else:
+                c = conn()
+                dup = c.execute("SELECT 1 FROM submissions WHERE url = ? AND status = 'pending'", (url,)).fetchone() \
+                    or c.execute("SELECT 1 FROM feeds WHERE url = ?", (url,)).fetchone()
+                if not dup:
+                    c.execute("INSERT INTO submissions (url, note, created_at) VALUES (?,?,?)", (url, note, db.now()))
+                    c.commit()
+                msg = "Thanks. Your suggestion is in the review queue."
+        return render_template("submit.html", msg=msg, err=err)
+
+    _status_cache = {}
+
+    @app.route("/status")
+    def status():
+        hit = _status_cache.get("s")
+        if not hit or time.time() - hit[0] > 300:
+            per_source = conn().execute("SELECT source, kind, COUNT(*) AS n, MIN(sort_key) AS lo,"
+                                        " MAX(sort_key) AS hi FROM items GROUP BY source, kind"
+                                        " ORDER BY source, kind").fetchall()
+            hit = (time.time(), [(SOURCES.get(r["source"], r["source"]), KINDS.get(r["kind"], r["kind"]),
+                                  r["n"], browse.label_for_key(r["lo"]), browse.label_for_key(r["hi"]))
+                                 for r in per_source])
+            _status_cache["s"] = hit
+        jobs = conn().execute("SELECT * FROM backfill_jobs ORDER BY id DESC LIMIT 50").fetchall()
+        size = db.size_bytes(conn(), app.config["DB_PATH"])
+        return render_template("status.html", per_source=hit[1], jobs=jobs, size=size,
+                               dialect=conn().dialect, warn=size > db.SQLITE_WARN_BYTES and conn().dialect == "sqlite")
+
+    @app.route("/about")
+    def about():
+        return render_template("about.html")
+
+    @app.errorhandler(404)
+    def not_found(_e):
+        return render_template("base.html", message="Not found."), 404
+
+    @app.errorhandler(400)
+    def bad_request(e):
+        return render_template("base.html", message=getattr(e, "description", "Bad request.")), 400
+
+    return app

@@ -1,0 +1,14 @@
+<form class="ctl" method="get" action="{{ request.path }}">
+{% for k, v in b.keep.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
+from <input type="text" name="from" value="{{ b.args['from'] }}" placeholder="1865, 500 bce">
+to <input type="text" name="to" value="{{ b.args['to'] }}" placeholder="today">
+<select name="sort">{% for k, label in SORTS %}<option value="{{ k }}"{% if b.sort == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+{% if b.sort == 'random' %}<input type="hidden" name="seed" value="{{ b.seed }}">{% endif %}
+{% if not b.fixed_cat %}<select name="cat"><option value="">all categories</option>{% for c in CATEGORIES %}<option{% if b.cat == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>{% endif %}
+<select name="type"><option value="">all types</option>{% for k, label in KINDS.items() %}<option value="{{ k }}"{% if b.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<input type="submit" value="go">
+</form>
+<div class="ctl">zoom: {% for z in ZOOMS %}<a href="{{ b.qs(zoom=z, page=None) }}">{{ z }}</a>{{ ' | ' if not loop.last }}{% endfor %}
+· <a href="/onthisday">on this day</a>{% if b.sort == 'random' %} · <a href="{{ b.qs(seed=new_seed, page=None) }}">shuffle again</a>{% endif %}
+· shortcuts: <a href="{{ b.qs(**{'from': 'today', 'to': None, 'page': None}) }}">today</a>, <a href="{{ b.qs(**{'from': 'this week', 'to': None, 'page': None}) }}">this week</a>, <a href="{{ b.qs(**{'from': 'this year', 'to': None, 'page': None}) }}">this year</a>, <a href="{{ b.qs(**{'from': 'this century', 'to': None, 'page': None}) }}">this century</a>, <a href="{{ b.qs(**{'from': 'all time', 'to': 'all time', 'page': None}) }}">all time</a></div>
+{% for e in b.errors %}<p class="bad">{{ e }}</p>{% endfor %}

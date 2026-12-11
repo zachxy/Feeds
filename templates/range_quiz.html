@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}history quiz - feeds{% endblock %}
+{% block body %}
+<p class="m">quizzes: <a href="/quiz">today's news</a> · <a href="/quiz/history">this day in history</a> · <a href="/quiz/range">pick a date range</a></p>
+<h1>history quiz for a date range</h1>
+{% if err %}<p class="bad">{{ err }}</p>{% endif %}
+<form method="post" action="/quiz/range"><input type="hidden" name="csrf" value="{{ csrf_token() }}">
+from <input type="text" name="from" size="12" placeholder="1860s" required> to <input type="text" name="to" size="12" placeholder="1870" required>
+<input type="submit" value="make quiz"></form>
+<p class="m">Dates like 1865, 500 bce, 1865-03-04, 1960s, 19th century, 66 million years ago. Ten questions, written from items on the timeline in that range.</p>
+{% if recent %}<h2>recent range quizzes</h2>
+<ul>{% for id, label, d in recent %}<li><a href="/quiz/r/{{ id }}">{{ label }}</a> <span class="m">{{ d }}</span></li>{% endfor %}</ul>{% endif %}
+{% endblock %}

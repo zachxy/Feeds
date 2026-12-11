@@ -1,0 +1,32 @@
+{% extends "base.html" %}
+{% from "_items.html" import item_line %}
+{% block title %}{{ i.title }} - feeds{% endblock %}
+{% block body %}
+{% if i.category == 'satire' %}<p class="sat">[satire] This is a joke written to look like news. It is not true reporting.</p>{% endif %}
+<h1>{{ i.title }}</h1>
+<p class="m">[{{ KINDS[i.kind] }}] {% if i.feed_id %}<a href="/f/{{ i.feed_id }}">{{ i.feed_title or i.source_name }}</a>{% else %}{{ i.source_name }}{% endif %}
+<i>via {{ SOURCES[i.source] }}</i> [<a href="/c/{{ i.category }}">{{ i.category }}</a>] {{ i|when }}{% if i.date_text %} ({{ i.date_text }}){% endif %}</p>
+{% if i.link %}<p><b>Original:</b> <a href="{{ i.link }}" rel="noopener nofollow">{{ i.link|truncate(90, True, '…', 0) }}</a></p>{% endif %}
+<div class="art">
+{% if body %}
+{% for b in body.blocks %}{% if b.t == 'img' %}<p><img src="{{ b.src }}" alt="{{ b.alt }}" loading="lazy" decoding="async" referrerpolicy="no-referrer">{% if b.credit %}<br><span class="m"><a href="{{ b.credit }}" rel="noopener nofollow">image credit and licence</a></span>{% endif %}</p>
+{% elif b.t == 'h' %}<h2>{{ b.x }}</h2>
+{% elif b.t == 'q' %}<blockquote>{{ b.x }}</blockquote>
+{% elif b.t == 'li' %}<p>• {{ b.x }}</p>
+{% elif b.t == 'pre' %}<pre>{{ b.x }}</pre>
+{% else %}<p>{{ b.x }}</p>
+{% endif %}{% endfor %}
+{% else %}
+{% if i.summary %}<p>{{ i.summary }}</p>{% endif %}
+<p class="m">{% if lazy %}The text couldn't be loaded from {{ 'Wikipedia' if lazy == 'wikipedia' else 'the Library of Congress' }} just now; it will be tried again later. Read it at the <a href="{{ i.link }}" rel="noopener nofollow">original</a>.
+{% elif i.link and i.source in ('feed', 'wayback') %}The full text isn't shown here: the publisher's feed only gives this summary. Read it at the <a href="{{ i.link }}" rel="noopener nofollow">original</a>.
+{% elif i.link %}Only the headline and link are stored for this item. Read it at the <a href="{{ i.link }}" rel="noopener nofollow">original</a>.
+{% else %}No text is stored for this item.{% endif %}</p>
+{% endif %}
+</div>
+{% if credit %}<p class="m">{{ credit }}{% if body.license == 'wikipedia' %} <a href="https://creativecommons.org/licenses/by-sa/4.0/" rel="noopener nofollow">Licence</a>.{% endif %}{% if body.origin and body.origin != i.link %} Text source: <a href="{{ body.origin }}" rel="noopener nofollow">{{ body.origin|truncate(80, True, '…', 0) }}</a>.{% endif %}</p>{% endif %}
+<h2>nearby on the timeline</h2>
+<ol class="near">{% for n in nearby %}{% if n is none %}<li><b>{{ i.title }}</b> <span class="m">(this item)</span></li>
+{% else %}{{ item_line(n) }}
+{% endif %}{% endfor %}</ol>
+{% endblock %}

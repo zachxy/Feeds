@@ -1,0 +1,16 @@
+{% from "_items.html" import items_list, pager %}
+{% if b.errors %}{% elif zoom %}
+<h2>{{ zoom }} <span class="m">(<a href="{{ b.qs(zoom=None) }}">back to the list</a>)</span></h2>
+{% if not zoom_rows %}<p>No items in this range.</p>{% endif %}
+<ul>{% for label, n, q in zoom_rows %}<li><a href="{{ q }}">{{ label }}</a> <span class="m">{{ n }}</span></li>{% endfor %}</ul>
+{% if zoom_truncated %}<p class="m">Showing the first 1000 periods. Narrow the date range to see more.</p>{% endif %}
+{% else %}
+{% if not items %}{% set r = b.range_label() %}
+<p>No items between {{ r[0] }} and {{ r[1] }}{% if b.page > 1 %} on this page{% endif %}.</p>
+{% if nearest %}<ul>{% for label, it, q in nearest %}<li>nearest {{ label }} item: <a href="{{ q }}">{{ it|hdate }}</a> <span class="m">{{ it.title }}</span></li>{% endfor %}</ul>{% endif %}
+{% else %}
+{{ items_list(items, (b.page - 1) * 100 + 1, show_source=not feed) }}
+{{ pager(b, more) }}
+{% endif %}
+{% endif %}
+<form class="ctl" method="post" action="/views"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="query" value="{{ save_query }}">save this view as <input type="text" name="name" maxlength="60" placeholder="1960s science"> <input type="submit" value="save"></form>

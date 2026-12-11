@@ -1,0 +1,14 @@
+{% extends "base.html" %}
+{% block title %}suggest a feed - feeds{% endblock %}
+{% block body %}
+<h1>suggest a feed</h1>
+{% if msg %}<p><b>{{ msg }}</b></p>{% endif %}
+{% if err %}<p class="bad">{{ err }}</p>{% endif %}
+<form method="post" action="/submit">
+<p><label>Feed or site URL:<br><input type="url" name="url" size="50" maxlength="500" required></label></p>
+<p><label>Note (optional, e.g. "this is satire"):<br><input type="text" name="note" size="50" maxlength="500"></label></p>
+<p class="hp"><label>Leave empty: <input type="text" name="website" tabindex="-1" autocomplete="off"></label></p>
+<p><input type="submit" value="suggest"></p>
+</form>
+<p class="m">Suggestions are reviewed by hand before they are added.</p>
+{% endblock %}
