@@ -3,6 +3,7 @@
 Logged-in users keep preferences in the database. Visitors without an
 account get the same features stored in Flask's signed session cookie.
 """
+import hashlib
 import re
 import secrets
 
@@ -16,6 +17,10 @@ MAX_FAILURES = 10
 FAILURE_WINDOW = 15 * 60
 MAX_COOKIE_FEEDS = 200
 MAX_VIEWS = 50
+
+
+# scrypt where available; some Pythons (Apple's 3.9, built on LibreSSL) lack it.
+PW_METHOD = "scrypt" if hasattr(hashlib, "scrypt") else "pbkdf2:sha256:600000"
 
 
 class AccountError(ValueError):
@@ -46,7 +51,7 @@ def create_user(conn, username, password):
     if conn.execute("SELECT 1 FROM users WHERE lower(username) = lower(?)", (username,)).fetchone():
         raise AccountError("That username is taken.")
     uid = conn.execute("INSERT INTO users (username, pw_hash, created_at) VALUES (?,?,?) RETURNING id",
-                       (username, generate_password_hash(password), db.now())).fetchone()[0]
+                       (username, generate_password_hash(password, method=PW_METHOD), db.now())).fetchone()[0]
     conn.commit()
     return uid
 
