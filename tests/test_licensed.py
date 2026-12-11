@@ -124,7 +124,7 @@ def test_auto_seed_steps_resume(conn, monkeypatch):
     assert n == sum(1 for s in licensed.enabled_sources() if s["feeds"])
     assert seeding.auto_seed(conn, time.time() + 100, object(), object()).startswith("done")
     assert done == [("x", "1"), ("x", "2")]
-    assert seeding.auto_seed(conn, time.time() + 100) is None       # never again
+    assert seeding.auto_seed(conn, time.time() + 100) is None       # never again (approved done in step 1)
 
 
 def test_auto_seed_skips_seeded_database(conn, monkeypatch):
@@ -134,6 +134,10 @@ def test_auto_seed_skips_seeded_database(conn, monkeypatch):
     db.upsert_feed(conn, "https://a.example/rss", "A")
     assert seeding.auto_seed(conn, time.time() + 100) is None
     assert db.get_meta(conn, "seed_pos") == "done"
+    # The next run adds the approved publishers once.
+    assert seeding.auto_seed(conn, time.time() + 100).startswith("added")
+    assert conn.execute("SELECT COUNT(*) FROM feeds WHERE source_list='approved-sources'").fetchone()[0] > 0
+    assert seeding.auto_seed(conn, time.time() + 100) is None
 
 
 def test_seed_steps_cover_all_lists():

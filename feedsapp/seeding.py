@@ -251,6 +251,9 @@ def run_seed_step(conn, step, list_client, crawl_client):
     raise ValueError(kind)
 
 
+APPROVED_VERSION = "1"     # raise when feedsapp/licensed.py gains sources
+
+
 def auto_seed(conn, deadline, list_client=None, crawl_client=None):
     """Seed an empty database a few steps at a time (meta key seed_pos).
     Starts only when there are no feeds; once finished it never runs again.
@@ -261,6 +264,13 @@ def auto_seed(conn, deadline, list_client=None, crawl_client=None):
         return None
     pos = db.get_meta(conn, "seed_pos", "")
     if pos == "done":
+        # A database seeded before the approved list existed (or before it
+        # last grew) gets the approved feeds with known URLs once.
+        if db.get_meta(conn, "approved_sources_seeded") != APPROVED_VERSION:
+            n = seed_licensed(conn)
+            db.set_meta(conn, "approved_sources_seeded", APPROVED_VERSION)
+            conn.commit()
+            return f"added {n} approved-source feeds"
         return None
     if pos == "":
         if conn.execute("SELECT 1 FROM feeds LIMIT 1").fetchone():
@@ -280,5 +290,7 @@ def auto_seed(conn, deadline, list_client=None, crawl_client=None):
             log.warning("seed step %s failed: %s", steps[i], e)
         i += 1
         db.set_meta(conn, "seed_pos", str(i) if i < len(steps) else "done")
+        if i == 1:
+            db.set_meta(conn, "approved_sources_seeded", APPROVED_VERSION)
         conn.commit()
     return f"{i}/{len(steps)} steps, {added} new feeds" if i < len(steps) else f"done, {added} new feeds"
