@@ -22,7 +22,9 @@ _WS = re.compile(r"\s+")
 
 
 def clean_text(s):
-    s = _TAG.sub(" ", s or "")
+    if not isinstance(s, str):      # JSON fields can be numbers, lists or objects
+        s = ""
+    s = _TAG.sub(" ", s)
     s = html.unescape(s)
     return _WS.sub(" ", s).strip()
 
@@ -66,11 +68,17 @@ def looks_like_json(body):
 def parse_json_feed(body, now=None):
     now = now or int(time.time())
     data = json.loads(body)
+    # Other JSON (an API response, a site manifest) is not a feed.
+    if not isinstance(data, dict) or not (str(data.get("version", "")).startswith("https://jsonfeed.org/")
+                                          or isinstance(data.get("items"), list)):
+        raise ValueError("JSON, but not a JSON Feed")
     meta = {"title": clean_text(data.get("title", "")),
             "site_url": data.get("home_page_url", "") or "",
             "description": truncate(clean_text(data.get("description", "")))}
     items = []
     for it in data.get("items", []) or []:
+        if not isinstance(it, dict):
+            continue
         link = it.get("url") or it.get("external_url") or ""
         title = clean_text(it.get("title", ""))
         summary = clean_text(it.get("summary", ""))
@@ -95,7 +103,7 @@ def parse_feed(body, now=None):
     if looks_like_json(body):
         try:
             return parse_json_feed(body, now)
-        except (ValueError, AttributeError) as e:
+        except (ValueError, AttributeError, TypeError) as e:
             raise ValueError(f"bad JSON feed: {e}")
     d = feedparser.parse(body)
     if not d.version and not d.entries:

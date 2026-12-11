@@ -58,3 +58,13 @@ def test_truncate_and_clean():
     t = truncate("x" * 50 + " " + "y" * 400)
     assert len(t) <= 300 and t.endswith("…")
     assert truncate("short") == "short"
+
+
+def test_other_json_is_not_a_feed():
+    import pytest
+    for body in (b'{"title": {"rendered": "x"}, "id": 5}', b'[1, 2]', b'{"name": "site manifest"}'):
+        with pytest.raises(ValueError):
+            parse_feed(body)
+    meta, items = parse_feed(b'{"version": "https://jsonfeed.org/version/1.1", "title": 7,'
+                             b' "items": [3, {"title": ["x"], "url": "https://a.example/1", "content_text": "Hi"}]}')
+    assert meta["title"] == "" and items == []
