@@ -324,7 +324,8 @@ DECADE_30S = """{{short description|Fourth decade of the first century AD}}
 
 def test_year_candidates_for_early_years():
     assert wikipedia.year_page_candidates(30)[0] == "AD 30"
-    assert wikipedia.year_page_candidates(476) == ["476"]
+    assert wikipedia.year_page_candidates(476)[0] == "AD 476"
+    assert wikipedia.year_page_candidates(1865) == ["1865"]
     assert wikipedia.year_page_candidates(-43) == ["44 BC"]
     assert wikipedia.year_page_candidates(30, "science") == ["30 in science"]
 
@@ -340,6 +341,7 @@ def test_decade_page_section_for_one_year():
 
 def test_disambiguation_pages_are_skipped():
     assert wikipedia.is_disambiguation("'''79''' may refer to:\n* [[79 (number)]]")
+    assert wikipedia.is_disambiguation("175 may also refer to:\n* [[175 (number)]]")
     assert not wikipedia.is_disambiguation(DECADE_30S)
 
 

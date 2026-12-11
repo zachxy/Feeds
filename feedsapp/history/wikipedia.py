@@ -182,19 +182,19 @@ def year_page_title(year, topic=""):
 
 
 def year_page_candidates(year, topic=""):
-    """Titles to try for a year. Wikipedia names years 1-100 "AD 30" (the bare
-    number is the number article), and many early years redirect to a decade
-    page such as "30s" or "30s BC"."""
+    """Titles to try for a year. Wikipedia names many early years "AD 175"
+    (the bare number is often the number article or a "may also refer to"
+    page), and many early years redirect to a decade page such as "30s"."""
     if topic:
         return [year_page_title(year, topic)]
-    if 0 < year <= 150:
+    if 0 < year < 1000:
         return [f"AD {year}", f"{year} (year)", str(year)]
     return [year_page_title(year)]
 
 
 def is_disambiguation(wikitext):
     head = wikitext[:3000].lower()
-    return ("may refer to" in head or "{{disambiguation" in head or "{{disambig" in head
+    return (re.search(r"may (?:also )?refer to", head) or "{{disambiguation" in head or "{{disambig" in head
             or "{{number disambiguation" in head) and "== events ==" not in wikitext.lower()
 
 
