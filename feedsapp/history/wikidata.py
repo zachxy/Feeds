@@ -36,7 +36,16 @@ QUERY = """SELECT ?item ?label ?desc ?article ?time ?prec ?cal ?circ WHERE {{
   OPTIONAL {{ ?item schema:description ?desc . FILTER(LANG(?desc) = "en") }}
   OPTIONAL {{ ?st pq:P1480 ?circ . }}
   FILTER NOT EXISTS {{ ?item wdt:P31 wd:Q5 }}
+  FILTER NOT EXISTS {{ ?item wdt:P1080 ?universe }}
+  FILTER NOT EXISTS {{ ?item wdt:P1441 ?work }}
+  FILTER NOT EXISTS {{ ?item wdt:P225 ?taxonName }}
+  FILTER NOT EXISTS {{ ?item wdt:P31 ?fc . VALUES ?fc {{ {fictional} }} }}
 }} LIMIT {limit}"""
+
+# Species and other taxa (P225, taxon name) are dated by first appearance:
+# not events. Fictional things usually carry "from narrative universe" (P1080) or
+# "present in work" (P1441); Q14897293 (fictional entity) catches the rest.
+FICTIONAL = "wd:Q14897293"
 
 
 def _xsd_year(y):
@@ -49,11 +58,11 @@ def window_query(lo, hi, limit=LIMIT):
     lower = "" if lo is None else f'&& ?time >= "{_xsd_year(lo)}-01-01T00:00:00Z"^^xsd:dateTime '
     f = (f'FILTER(?prec >= 6 {lower}'
          f'&& ?time < "{_xsd_year(hi)}-01-01T00:00:00Z"^^xsd:dateTime)')
-    return QUERY.format(filter=f, limit=limit)
+    return QUERY.format(filter=f, limit=limit, fictional=FICTIONAL)
 
 
 def deep_query(limit=LIMIT):
-    return QUERY.format(filter="FILTER(?prec <= 5)", limit=limit)
+    return QUERY.format(filter="FILTER(?prec <= 5)", limit=limit, fictional=FICTIONAL)
 
 
 def plan_windows(start=-10000, end=2100):
