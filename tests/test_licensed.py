@@ -145,3 +145,10 @@ def test_seed_steps_cover_all_lists():
     kinds = [k for k, _ in seeding.seed_steps()]
     assert kinds[0] == "licensed" and kinds[-1] == "satire"
     assert kinds.index("journalists") < kinds.index("satire") and "news_rss" in kinds
+
+
+def test_small_marked_box_loses_to_article():
+    page = ("<div class='content-body'><p>" + "We do not use AI to write articles. " * 8 + "</p></div>"
+            "<article><p>" + PARA * 20 + "</p></article>")
+    frag, _ = licensed.find_body(page, [("class", "content-body"), "article"])
+    assert "Researchers measured" in frag and "do not use AI" not in frag

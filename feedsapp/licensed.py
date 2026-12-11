@@ -46,10 +46,10 @@ SOURCES = [
         "key": "kffhealthnews", "name": "KFF Health News", "category": "news",
         "site": "https://kffhealthnews.org/", "hosts": ["kffhealthnews.org"],
         "feeds": ["https://kffhealthnews.org/feed/"],
-        "licence": "KFF Health News republishing terms",
-        "licence_url": "https://kffhealthnews.org/republishing-guidelines/",
-        "credit": "{author}, KFF Health News. Republished under KFF Health News' "
-                  "republishing guidelines.",
+        "licence": "CC BY-NC-ND 4.0 (non-commercial)",
+        "licence_url": "https://creativecommons.org/licenses/by-nc-nd/4.0/",
+        "credit": "{author}, KFF Health News. Republished under CC BY-NC-ND 4.0 and "
+                  "KFF Health News' republishing guidelines.",
         "no_edits": True, "images": False,
         "select": [("class", "entry-content"), ("itemprop", "articleBody"), "article"],
     },
@@ -209,6 +209,11 @@ def find_body(html, select=()):
     hits = [x for x in f.found if x[3] is not None and x[2] >= 200]
     if hits:
         best = min(hits, key=lambda x: (x[3], -x[2]))
+        biggest = max(hits, key=lambda x: x[2])
+        # A small box (a note, a policy blurb) can share the article's
+        # markers; prefer the element that holds most of the text.
+        if best[2] < 0.4 * biggest[2]:
+            best = biggest
     else:
         cands = [x for x in f.found if x[4] in CONTAINERS]
         if not cands:

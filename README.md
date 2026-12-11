@@ -354,7 +354,7 @@ ads), and shows the credit line and licence the publisher asks for, plus a
 | Source | Licence | Notes |
 |---|---|---|
 | The Conversation | CC BY-ND 4.0 | no edits: an article too long to show whole isn't shown; images off |
-| KFF Health News | its republishing guidelines | no edits; images off |
+| KFF Health News | CC BY-NC-ND 4.0 | non-commercial use only; no edits; images off |
 | Global Voices | CC BY 3.0 | images on |
 | Wikinews | CC BY 2.5 | feed found on the site |
 | NASA | public domain (US government) | news releases; images on |
