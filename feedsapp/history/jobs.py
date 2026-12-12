@@ -135,6 +135,9 @@ def run(conn, job_id, stop_event=None, client=None, log_every=25):
     job_log(conn, job_id, f"starting at unit {idx} of {len(units)}")
     while idx < len(units):
         state = conn.execute("SELECT state FROM backfill_jobs WHERE id=?", (job_id,)).fetchone()[0]
+        if state in ("cancelled", "paused") and not stop_event.is_set():
+            job_log(conn, job_id, f"runner stopped at unit {idx}: job is {state}")
+            return state
         if state == "pausing" or stop_event.is_set():
             set_state(conn, job_id, "paused")
             job_log(conn, job_id, f"paused at unit {idx} of {len(units)}")
