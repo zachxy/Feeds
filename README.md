@@ -172,6 +172,7 @@ every view is a shareable URL:
 | `sort` | `new` (default), `old`, `random` (+ `seed`), `far` (far past first), `near` (near past first) |
 | `cat` | news, satire, science, … |
 | `type` | headline, event, archive |
+| `lang` | a language code: `en`, `es`, `zh`…; `und` = unknown |
 | `zoom` | millennia, centuries, decades, years, months, days: counts per period, each linking into it |
 | `page` | 100 items per page |
 
@@ -183,6 +184,20 @@ sharing keep the same order; "shuffle again" picks a new seed.
 
 Long empty stretches in a list are marked "— no items between X and Y —", and
 an empty range links to the nearest earlier and later items.
+
+### Languages
+
+Every item has a language (ISO 639-1 code). Single-language sources
+(Wikipedia, Wikidata labels, the curated list, Chronicling America) are
+English. Other headlines are recognised from their text: writing systems
+settle most non-Latin languages, and the commonest short words tell
+Latin-script languages apart (`feedsapp/lang.py`, no outside service). When a
+headline is too short or full of names to tell, the feed's own declared
+language is used (`<language>` in RSS, `xml:lang` in Atom, `language` in JSON
+Feed), and otherwise it is `und` (unknown). Items stored before languages
+were recorded get one a batch at a time during the scheduled runs. The menu
+on each list page lists the languages present, with counts; non-English
+headlines carry a small tag such as `[es]`.
 
 ### Back-filling
 

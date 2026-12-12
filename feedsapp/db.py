@@ -39,6 +39,7 @@ CREATE TABLE IF NOT EXISTS feeds (
     needs_review    INTEGER NOT NULL DEFAULT 0,
     source_list     TEXT NOT NULL DEFAULT '',
     region          TEXT NOT NULL DEFAULT '',
+    lang            TEXT NOT NULL DEFAULT '',   -- as the feed declares it (ISO 639-1)
     status          TEXT NOT NULL DEFAULT 'ok',
     fail_count      INTEGER NOT NULL DEFAULT 0,
     last_error      TEXT NOT NULL DEFAULT '',
@@ -72,7 +73,8 @@ CREATE TABLE IF NOT EXISTS items (
     date_text    TEXT NOT NULL DEFAULT '',
     sort_key     {big} NOT NULL,
     published_at {big},             -- unix seconds, items from feeds/archives only
-    fetched_at   {big} NOT NULL
+    fetched_at   {big} NOT NULL,
+    lang         TEXT NOT NULL DEFAULT ''   -- ISO 639-1, 'und' = unknown, '' = not yet set
 );
 CREATE INDEX IF NOT EXISTS items_sort ON items(sort_key);
 CREATE INDEX IF NOT EXISTS items_ymd ON items(year, month, day);
@@ -305,10 +307,26 @@ def _columns(conn, table):
     return {r[1] for r in conn.execute(f"PRAGMA table_info({table})")}
 
 
+# Columns added after a table was first created: (table, column, definition).
+ADDED_COLUMNS = [("feeds", "lang", "TEXT NOT NULL DEFAULT ''"),
+                 ("items", "lang", "TEXT NOT NULL DEFAULT ''")]
+LATE_INDEXES = ["CREATE INDEX IF NOT EXISTS items_lang ON items(lang, sort_key)"]
+
+
 def init(conn):
     if conn.dialect == "sqlite" and "items" in _tables(conn) and "sort_key" not in _columns(conn, "items"):
         migrate_v1(conn)
     for stmt in _statements(schema_sql(conn.dialect)):
+        conn.execute(stmt)
+    for table, col, definition in ADDED_COLUMNS:
+        if col not in _columns(conn, table):
+            log.info("adding column %s.%s", table, col)
+            conn.execute(f"ALTER TABLE {table} ADD COLUMN {col} {definition}")
+            if (table, col) == ("items", "lang"):
+                # Single-language sources need no detection.
+                conn.execute("UPDATE items SET lang = 'en' WHERE source IN"
+                             " ('wikipedia', 'wikidata', 'curated', 'chronam')")
+    for stmt in LATE_INDEXES:
         conn.execute(stmt)
     conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)",
                  (str(SCHEMA_VERSION),))

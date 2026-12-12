@@ -4,11 +4,11 @@
 {% block head %}{% if licence %}<link rel="canonical" href="{{ i.link }}">{% endif %}{% endblock %}
 {% block body %}
 {% if i.category == 'satire' %}<p class="sat">[satire] This is a joke written to look like news. It is not true reporting.</p>{% endif %}
-<h1>{{ i.title }}</h1>
+<h1{% if i.lang and i.lang not in ('en', 'und') %} lang="{{ i.lang }}"{% endif %}>{{ i.title }}</h1>
 <p class="m">[{{ KINDS[i.kind] }}] {% if i.feed_id %}<a href="/f/{{ i.feed_id }}">{{ i.feed_title or i.source_name }}</a>{% else %}{{ i.source_name }}{% endif %}
 <i>via {{ SOURCES[i.source] }}</i> [<a href="/c/{{ i.category }}">{{ i.category }}</a>] {{ i|when }}{% if i.date_text %} ({{ i.date_text }}){% endif %}</p>
 {% if i.link %}<p><b>Original:</b> <a href="{{ i.link }}" rel="noopener nofollow">{{ i.link|truncate(90, True, '…', 0) }}</a></p>{% endif %}
-<div class="art">
+<div class="art"{% if i.lang and i.lang not in ('en', 'und') %} lang="{{ i.lang }}"{% endif %}>
 {% if body %}
 {% for b in body.blocks %}{% if b.t == 'img' %}<p><img src="{{ b.src }}" alt="{{ b.alt }}" loading="lazy" decoding="async" referrerpolicy="no-referrer">{% if b.credit %}<br><span class="m"><a href="{{ b.credit }}" rel="noopener nofollow">image credit and licence</a></span>{% endif %}</p>
 {% elif b.t == 'h' %}<h2>{{ b.x }}</h2>

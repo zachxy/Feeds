@@ -5,7 +5,7 @@ import random
 import time
 from urllib.parse import urlencode
 
-from . import config, hdate
+from . import config, hdate, lang as langs
 from .items import KINDS
 
 PER_PAGE = 100
@@ -14,7 +14,7 @@ SORTS = [("new", "newest first"), ("old", "oldest first"), ("random", "random"),
 ZOOMS = [("millennia", 1000), ("centuries", 100), ("decades", 10), ("years", 1),
          ("months", None), ("days", None)]
 MAX_ZOOM_ROWS = 1000
-PARAMS = ("from", "to", "sort", "seed", "cat", "type")
+PARAMS = ("from", "to", "sort", "seed", "cat", "type", "lang")
 
 
 def random_multiplier(seed):
@@ -37,6 +37,7 @@ class Browse:
             self.seed = random.randrange(1, 2 ** 31) if self.sort == "random" else 0
         self.cat = fixed_cat or (self.args["cat"] if self.args["cat"] in config.CATEGORIES else "")
         self.kind = self.args["type"] if self.args["type"] in KINDS else ""
+        self.lang = self.args["lang"].lower() if langs.valid(self.args["lang"].lower()) else ""
         try:
             self.page = max(1, int(args.get("page", 1)))
         except ValueError:
@@ -71,6 +72,9 @@ class Browse:
         if self.kind:
             sql.append("i.kind = ?")
             params.append(self.kind)
+        if self.lang:
+            sql.append("i.lang = ?")
+            params.append(self.lang)
         for s, p in extra or []:
             sql.append(s)
             params += list(p)

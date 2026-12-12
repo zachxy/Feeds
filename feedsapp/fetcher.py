@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
-from . import db, items as items_mod, reader
+from . import db, items as items_mod, lang as langs, reader
 from .dedupe import host_of, normalize_url
 from .parse import parse_feed
 from .polite import PoliteClient, RobotsDisallowed
@@ -37,14 +37,15 @@ def due_feeds(conn, now=None):
 def store_items(conn, feed_id, items, source="feed", date_text=""):
     """Insert a feed's items, skipping duplicates. Returns number inserted.
     Items are never deleted: the timeline keeps everything."""
-    feed = conn.execute("SELECT title, category FROM feeds WHERE id = ?", (feed_id,)).fetchone()
+    feed = conn.execute("SELECT title, category, lang FROM feeds WHERE id = ?", (feed_id,)).fetchone()
     added = 0
     for it in items[:MAX_ITEMS_PER_FETCH]:
         added += items_mod.add_headline_at(
             conn, ts=it["published_at"], dated=it.get("dated", True),
             date_text="" if it.get("dated", True) else date_text,
             source=source, category=feed["category"], title=it["title"], link=it["link"],
-            summary=it["summary"], source_name=feed["title"], feed_id=feed_id)
+            summary=it["summary"], source_name=feed["title"], feed_id=feed_id,
+            feed_lang=feed["lang"] or "")
         if it.get("content"):
             # The publisher's own full text from the feed, for the reader view.
             row = conn.execute("SELECT id FROM items WHERE uniq_key = ?",
@@ -75,6 +76,12 @@ def record_success(conn, feed, etag="", last_modified="", meta=None, now=None):
         " last_item_at=(SELECT MAX(published_at) FROM items WHERE feed_id=?) WHERE id=?",
         (now, now, etag or "", last_modified or "", meta.get("title", ""),
          meta.get("site_url", ""), meta.get("description", ""), feed["id"], feed["id"]))
+    declared = langs.normalize(meta.get("lang", ""))
+    if declared:
+        conn.execute("UPDATE feeds SET lang = ? WHERE id = ? AND lang <> ?", (declared, feed["id"], declared))
+        # Items whose headline didn't show their language take the feed's.
+        conn.execute("UPDATE items SET lang = ? WHERE feed_id = ? AND lang = ?",
+                     (declared, feed["id"], langs.UNKNOWN))
     conn.commit()
 
 

@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from . import config, db, fetcher, quiz
+from . import config, db, fetcher, lang as langs, quiz
 
 log = logging.getLogger(__name__)
 
@@ -14,6 +14,8 @@ log = logging.getLogger(__name__)
 def run_fetch(db_path=None):
     conn = db.connect(db_path)
     try:
+        while langs.fill_missing(conn, 5000):     # older items, once
+            pass
         fetcher.fetch_all(conn)
     finally:
         conn.close()
@@ -53,6 +55,10 @@ def run_work(conn, budget=50, ask=None, client=None):
     seeded = seeding.auto_seed(conn, deadline)
     if seeded:
         out["seed"] = seeded
+    # Items stored before languages were recorded, a few thousand per run.
+    done = sum(langs.fill_missing(conn, 2000) for _ in range(5) if time.time() < deadline - 30)
+    if done:
+        out["languages_set"] = done
     if budget < QUIZ_MIN_BUDGET:
         out["quizzes"] = f"skipped: WORK_BUDGET_SECONDS is under {QUIZ_MIN_BUDGET}"
     else:

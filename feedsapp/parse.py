@@ -74,7 +74,8 @@ def parse_json_feed(body, now=None):
         raise ValueError("JSON, but not a JSON Feed")
     meta = {"title": clean_text(data.get("title", "")),
             "site_url": data.get("home_page_url", "") or "",
-            "description": truncate(clean_text(data.get("description", "")))}
+            "description": truncate(clean_text(data.get("description", ""))),
+            "lang": str(data.get("language", "") or "")}
     items = []
     for it in data.get("items", []) or []:
         if not isinstance(it, dict):
@@ -111,7 +112,13 @@ def parse_feed(body, now=None):
     f = d.feed
     meta = {"title": clean_text(f.get("title", "")),
             "site_url": f.get("link", "") or "",
-            "description": truncate(clean_text(f.get("subtitle", "") or f.get("description", "")))}
+            "description": truncate(clean_text(f.get("subtitle", "") or f.get("description", ""))),
+            "lang": f.get("language", "") or ""}
+    if not meta["lang"]:
+        # Atom puts the language in xml:lang on the root element.
+        m = re.search(rb"<feed\b[^>]*\bxml:lang=[\"']([A-Za-z_-]+)", body[:2000] if isinstance(body, bytes)
+                      else body[:2000].encode("utf-8", "ignore"))
+        meta["lang"] = m.group(1).decode() if m else ""
     items = []
     for e in d.entries:
         link = e.get("link", "")

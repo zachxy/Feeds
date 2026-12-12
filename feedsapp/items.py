@@ -2,7 +2,7 @@
 import time
 from datetime import timedelta
 
-from . import hdate
+from . import hdate, lang as langs
 from .dedupe import host_of, is_duplicate, normalize_url, site_of, title_key
 from .parse import clean_text, truncate
 
@@ -21,7 +21,7 @@ TITLE_WINDOW = timedelta(days=3)
 
 def add(conn, *, source, kind, category, title, year, precision, link="", summary="",
         source_name="", feed_id=None, month=None, day=None, seconds=None, uncertain=False,
-        date_text="", published_at=None, uniq_key=None, dedupe_title=False):
+        date_text="", published_at=None, uniq_key=None, dedupe_title=False, lang="", feed_lang=""):
     """Insert one item unless it is a duplicate. Returns True if inserted.
 
     Headlines are keyed by normalized URL, so the same article from our
@@ -42,15 +42,16 @@ def add(conn, *, source, kind, category, title, year, precision, link="", summar
         hi = _ts_key(published_at + TITLE_WINDOW.total_seconds())
         if is_duplicate(conn, norm, title, site_of(link), lo, hi):
             return False
+    lang = langs.normalize(lang) or langs.for_item(source, title, summary, feed_lang)
     cur = conn.execute(
         "INSERT OR IGNORE INTO items (feed_id, source, kind, category, title, link, norm_url,"
         " uniq_key, title_key, host, source_name, summary, year, month, day, seconds, precision,"
-        " uncertain, date_text, sort_key, published_at, fetched_at)"
-        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
+        " uncertain, date_text, sort_key, published_at, fetched_at, lang)"
+        " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)",
         (feed_id, source, kind, category, title, link, norm, uniq[:1000], title_key(title),
          host_of(link) if link else "", source_name[:200], truncate(clean_text(summary)),
          int(year), month, day, seconds, precision, 1 if uncertain else 0, date_text[:200],
-         hdate.sort_key(year, month, day, seconds), published_at, int(time.time())))
+         hdate.sort_key(year, month, day, seconds), published_at, int(time.time()), lang))
     return cur.rowcount == 1
 
 

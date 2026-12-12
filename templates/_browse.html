@@ -6,6 +6,7 @@ to <input type="text" name="to" value="{{ b.args['to'] }}" placeholder="today">
 {% if b.sort == 'random' %}<input type="hidden" name="seed" value="{{ b.seed }}">{% endif %}
 {% if not b.fixed_cat %}<select name="cat"><option value="">all categories</option>{% for c in CATEGORIES %}<option{% if b.cat == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>{% endif %}
 <select name="type"><option value="">all types</option>{% for k, label in KINDS.items() %}<option value="{{ k }}"{% if b.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<select name="lang"><option value="">all languages</option>{% for code, lname, n in languages or [] %}<option value="{{ code }}"{% if b.lang == code %} selected{% endif %}>{{ lname }} ({{ '{:,}'.format(n) }})</option>{% endfor %}{% if b.lang and b.lang not in (languages or [])|map(attribute=0)|list %}<option value="{{ b.lang }}" selected>{{ b.lang }}</option>{% endif %}</select>
 <input type="submit" value="go">
 </form>
 <div class="ctl">zoom: {% for z in ZOOMS %}<a href="{{ b.qs(zoom=z, page=None) }}">{{ z }}</a>{{ ' | ' if not loop.last }}{% endfor %}

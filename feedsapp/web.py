@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 
 from flask import (Flask, abort, g, redirect, render_template, request, session, url_for)
 
-from . import accounts, browse, config, db, hdate, llm, quiz, reader
+from . import accounts, browse, config, db, hdate, lang as langs, llm, quiz, reader
 from .items import KINDS, SOURCES
 
 log = logging.getLogger(__name__)
@@ -137,7 +137,7 @@ def create_app(db_path=None):
         zoom = request.args.get("zoom")
         ctx = dict(b=b, heading=heading, intro=intro, feed=feed, zoom=None, items=[], more=False,
                    nearest=None, new_seed=random.randrange(1, 2 ** 31), save_query=_save_query(),
-                   **more_ctx)
+                   languages=languages(), **more_ctx)
         if b.errors:
             return render_template(template, **ctx)
         if zoom in dict(browse.ZOOMS):
@@ -151,6 +151,16 @@ def create_app(db_path=None):
             ctx["nearest"] = [(label, r, b.qs(**dict(zip(("from", "to"), browse.period_link_for(r)), page=None)))
                               for label, r in (("earlier", before), ("later", after)) if r]
         return render_template(template, **ctx)
+
+    def languages():
+        """[(code, name, count)] for the language menu; counted at most every
+        10 minutes, since it scans the whole items table."""
+        cached = app.config.get("_LANGS")
+        if cached and time.time() - cached[0] < 600:
+            return cached[1]
+        out = [(c, langs.name(c), n) for c, n in langs.available(conn())]
+        app.config["_LANGS"] = (time.time(), out)
+        return out
 
     def _save_query():
         args = [(k, v) for k, v in request.args.items(multi=True) if k not in ("page", "zoom") and v]
