@@ -74,18 +74,54 @@ def test_generate_stores_questions(conn):
                 "options": ["310", "120", "200", "150"], "answer_index": 0,
                 "explanation": "The sources say the bill passed 310 to 120."}
 
-    qid = quiz.generate(conn, "2026-12-10", NOW, ask=fake_ask)
-    assert qid
+    # Only two stories can be asked about: not enough to publish yet.
+    assert quiz.generate(conn, "2026-12-10", NOW, ask=fake_ask) is None
     for p in prompts:
         assert "Satire" not in p and "Opinion Site" not in p and "killed" not in p
     q, questions = quiz.load(conn, "2026-12-10")
-    assert len(questions) == 2  # library story was skipped
-    first = questions[0]
-    assert first["options"][first["answer_index"]] == "310"   # still right after shuffle
-    assert {s["link"] for s in first["sources"]} == {"https://alpha.com/1", "https://beta.org/1"}
-    assert first["explanation"]
+    assert q["status"] == "working" and len(questions) == 2   # library story was skipped
+    water = next(x for x in questions if "alpha.com/1" in json.dumps(x["sources"]))
+    assert water["options"][water["answer_index"]] == "310"   # still right after shuffle
+    assert {s["link"] for s in water["sources"]} == {"https://alpha.com/1", "https://beta.org/1"}
+    assert water["explanation"]
+    # A later run with a new story carries on: earlier stories aren't asked again.
+    n = len(prompts)
+    store_items(conn, conn.execute("SELECT id FROM feeds WHERE title='Gamma'").fetchone()[0],
+                [item("City council approves new bus routes for the north side", "https://gamma.net/2")])
+    qid = quiz.generate(conn, "2026-12-10", NOW, ask=fake_ask)
+    assert qid and len(prompts) == n + 1
+    q, questions = quiz.load(conn, "2026-12-10")
+    assert q["status"] == "ready" and [x["id"] for x in questions] == sorted(x["id"] for x in questions)
+    assert len(questions) == 3
     # one quiz per day
     assert quiz.generate(conn, "2026-12-10", NOW, ask=fake_ask) == qid
+    assert len(prompts) == n + 1
+
+
+def test_failed_calls_dont_stop_the_rest(conn):
+    setup_news(conn)
+    store_items(conn, conn.execute("SELECT id FROM feeds WHERE title='Gamma'").fetchone()[0],
+                [item("City council approves new bus routes for the north side", "https://gamma.net/2")])
+    from feedsapp import llm
+
+    def flaky(prompt):
+        if "library" in prompt:
+            raise llm.LLMError("API error 529: overloaded")
+        return {"skip": False, "question": "Q?", "options": ["a", "b", "c", "d"], "answer_index": 1,
+                "explanation": "E."}
+    assert quiz.generate(conn, "2026-12-10", NOW, ask=flaky)
+    qid = conn.execute("SELECT id FROM quizzes").fetchone()[0]
+    p = quiz.progress(conn, qid)
+    assert p["made"] == 3 and p["errors"] == 1 and "overloaded" in p["last_error"]
+
+
+def test_stops_before_deadline(conn):
+    import time
+    setup_news(conn)
+    calls = []
+    quiz.generate(conn, "2026-12-10", NOW, ask=lambda p: calls.append(p) or {}, deadline=time.time() + 10)
+    assert calls == []                      # not enough time for even one call
+    assert conn.execute("SELECT status FROM quizzes").fetchone()[0] == "working"
 
 
 def test_validate_rejects_bad_questions():
@@ -108,7 +144,8 @@ def test_shuffle_keeps_answer():
 
 def test_no_questions_means_no_quiz(conn):
     assert quiz.generate(conn, "2026-12-10", NOW, ask=lambda p: {}) is None
-    assert conn.execute("SELECT COUNT(*) FROM quizzes").fetchone()[0] == 0
+    assert conn.execute("SELECT status FROM quizzes").fetchone()[0] == "working"
+    assert quiz.load(conn, "2026-12-10")[1] == []
 
 
 def test_prompt_uses_only_stored_text(conn):
@@ -118,3 +155,23 @@ def test_prompt_uses_only_stored_text(conn):
     for r in c:
         assert r["title"] in p
     assert json.dumps(quiz.QUESTION_SCHEMA)  # schema is serializable for the API
+
+
+def test_quiz_page_shows_latest_finished_while_writing(db_path, conn, monkeypatch):
+    from feedsapp import jobs
+    from feedsapp.web import create_app
+    import datetime as dt
+    monkeypatch.setattr(jobs, "local_today", lambda: dt.datetime(2026, 12, 11, 9))
+    old, _, _ = quiz.ensure_quiz(conn, "daily", "", "2026-12-10")
+    quiz._store_questions(conn, old, [{"question": "Old Q?", "options": ["a", "b", "c", "d"], "answer_index": 0,
+                                       "explanation": "E.", "sources": []}])
+    conn.execute("UPDATE quizzes SET status = 'ready' WHERE id = ?", (old,))
+    new, _, _ = quiz.ensure_quiz(conn, "daily", "", "2026-12-11")
+    conn.execute("UPDATE quizzes SET status = 'working' WHERE id = ?", (new,))
+    conn.commit()
+    app = create_app(db_path)
+    app.testing = True
+    html = app.test_client().get("/quiz").get_data(as_text=True)
+    assert "Old Q?" in html and "being written (0 of 10" in html
+    status = app.test_client().get("/status").get_data(as_text=True)
+    assert "<td>working</td>" in status

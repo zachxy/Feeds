@@ -37,17 +37,16 @@ def local_today():
     return datetime.now(ZoneInfo(tz)) if tz else datetime.now()
 
 
-QUIZ_MIN_BUDGET = 200   # writing a quiz takes minutes of API calls
+QUIZ_MIN_BUDGET = 90    # a run needs this long to write any questions at all
 
 
 def run_work(conn, budget=50, ask=None, client=None):
     """One scheduled run on a serverless host, called through /cron/work
-    every few minutes. Within `budget` seconds it writes requested history
-    quizzes, makes today's quizzes once it is past 6:00 local time, and then
-    fetches as many due feeds as time allows. Each step picks up where the
-    last run stopped. Quizzes are only written when the budget is at least
-    QUIZ_MIN_BUDGET seconds (the host must allow functions that long).
-    Returns a summary dict."""
+    every few minutes. Within `budget` seconds it seeds an empty database,
+    writes quizzes (today's news quiz once it is past 6:00 local time, this
+    day in history, and any asked for on the site) with up to half the time,
+    then fetches as many due feeds as time allows. Every step saves as it
+    goes and the next run carries on. Returns a summary dict."""
     start_t = time.time()
     deadline = start_t + budget
     out = {}
@@ -62,25 +61,27 @@ def run_work(conn, budget=50, ask=None, client=None):
     if budget < QUIZ_MIN_BUDGET:
         out["quizzes"] = f"skipped: WORK_BUDGET_SECONDS is under {QUIZ_MIN_BUDGET}"
     else:
-        out["history_quizzes"] = quiz.fill_pending(conn, deadline - budget / 2, ask)
-    now = local_today()
-    today = now.date().isoformat()
-    if budget >= QUIZ_MIN_BUDGET and now.hour >= 6 and time.time() < deadline - 150:
-        have = conn.execute("SELECT 1 FROM quizzes WHERE kind = 'daily' AND quiz_date = ?",
-                            (today,)).fetchone()
-        tries = int(db.get_meta(conn, "daily_quiz_tries:" + today, "0"))
-        if not have and tries < 3:      # a day with too few stories isn't retried forever
-            db.set_meta(conn, "daily_quiz_tries:" + today, str(tries + 1))
-            conn.commit()
-            out["daily_quiz"] = quiz.generate(conn, today, ask=ask)
-        else:
-            out["daily_quiz"] = "done" if have else "gave up"
-        if time.time() < deadline - 150:
-            qid, status, created = quiz.ensure_quiz(conn, "onthisday", f"{now:%m-%d}", today)
-            out["onthisday_quiz"] = status
+        quiz_deadline = start_t + budget / 2
+        now = local_today()
+        today = now.date().isoformat()
+        if now.hour >= 6:
+            qid = quiz.generate(conn, today, ask=ask, deadline=quiz_deadline)
+            row = conn.execute("SELECT id, status FROM quizzes WHERE kind = 'daily' AND params = ''"
+                               " AND quiz_date = ?", (today,)).fetchone()
+            out["daily_quiz"] = quiz_summary(conn, row) if row else None
+            if qid:
+                quiz.ensure_quiz(conn, "onthisday", f"{now:%m-%d}", today)
+        out["history_quizzes"] = quiz.fill_pending(conn, quiz_deadline, ask)
     out["new_items"] = fetcher.fetch_all(conn, client, workers=16, deadline=deadline)
     out["seconds"] = round(time.time() - start_t, 1)
     return out
+
+
+def quiz_summary(conn, row):
+    p = quiz.progress(conn, row["id"])
+    n = conn.execute("SELECT COUNT(*) FROM questions WHERE quiz_id = ?", (row["id"],)).fetchone()[0]
+    s = f"{row['status']}: {n} questions, {p['skipped']} stories skipped, {p['errors']} errors"
+    return s + (f" (last: {p['last_error']})" if p["last_error"] else "")
 
 
 def start(db_path=None):

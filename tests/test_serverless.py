@@ -61,19 +61,22 @@ def test_range_quiz_waits_for_cron(db_path, conn, monkeypatch):
     assert len(re.findall(r'type="radio"', page)) == 40
 
 
-def test_fill_pending_claims_and_releases(conn):
-    qid, _, _ = quiz.ensure_quiz(conn, "range", "0..1", "2026-01-01")
-    conn.execute("UPDATE quizzes SET status = 'working', created_at = ? WHERE id = ?",
-                 (db.now() - quiz.STALE_CLAIM - 5, qid))
-    conn.commit()
+def test_fill_pending_skips_locked_and_fails_empty(conn):
     import time
-    quiz.fill_pending(conn, time.time() + 1000, ask=fake_ask)     # stale claim released and retried
+    qid, _, _ = quiz.ensure_quiz(conn, "range", "0..1", "2026-01-01")
+    db.set_meta(conn, f"quiz_lock:{qid}", str(time.time()))         # another run is writing it
+    conn.commit()
+    assert quiz.fill_pending(conn, time.time() + 1000, ask=fake_ask) == 0
+    db.set_meta(conn, f"quiz_lock:{qid}", str(time.time() - quiz.LOCK_SECONDS - 5))   # that run died
+    conn.commit()
+    assert quiz.fill_pending(conn, time.time() + 1000, ask=fake_ask) == 1
     assert conn.execute("SELECT status FROM quizzes WHERE id = ?", (qid,)).fetchone()[0] == "failed"
+    assert "no suitable" in quiz.progress(conn, qid)["last_error"]
 
 
-def test_daily_quiz_attempts_are_capped(conn, monkeypatch):
+def test_daily_quiz_carried_on_each_run(conn, monkeypatch):
     calls = []
-    monkeypatch.setattr(quiz, "generate", lambda c, d, ask=None: calls.append(d))
+    monkeypatch.setattr(quiz, "generate", lambda c, d, ask=None, deadline=None: calls.append((d, deadline)))
     monkeypatch.setattr(jobs.fetcher, "fetch_all", lambda *a, **k: 0)
 
     class Six:
@@ -89,4 +92,6 @@ def test_daily_quiz_attempts_are_capped(conn, monkeypatch):
     monkeypatch.setattr(jobs, "local_today", lambda: Six())
     for _ in range(5):
         jobs.run_work(conn, budget=300)
-    assert len(calls) == 3
+    assert len(calls) == 5 and all(d == "2026-12-11" and dl for d, dl in calls)
+    jobs.run_work(conn, budget=50)
+    assert len(calls) == 5                   # too short a run for quizzes

@@ -130,6 +130,8 @@ Rules:
 - Ask about a plain fact (who, what, where, how many). No opinion questions,
   no trick or "gotcha" questions, no questions that take a side on politics.
 - The explanation is one neutral sentence saying what the sources report.
+- Write the question, options and explanation in English, whatever the
+  language of the sources.
 - Set skip to true (and leave the other fields empty) if the story is an
   ongoing tragedy, disaster or violent event, if its facts look uncertain,
   if it is opinion or satire, or if the text has no clear checkable fact."""
@@ -167,20 +169,11 @@ def shuffle_options(q, seed):
             "answer_index": order.index(q["answer_index"])}
 
 
-def generate(conn, quiz_date=None, now=None, ask=None):
-    """Create the quiz for quiz_date (default today). Returns quiz id or None.
-    `ask` lets tests replace the LLM call."""
-    quiz_date = quiz_date or date.today().isoformat()
-    existing = conn.execute("SELECT id FROM quizzes WHERE kind = 'daily' AND params = ''"
-                            " AND quiz_date = ?", (quiz_date,)).fetchone()
-    if existing:
-        return existing["id"]
-    ask = ask or (lambda prompt: llm.ask_json(SYSTEM, prompt, QUESTION_SCHEMA, effort="medium"))
-    made = []
+def daily_candidates(conn, now=None):
+    """[(key, prompt, sources)] for the daily quiz: one per story, multi-source
+    stories first, up to 4 sources per story (one per site)."""
+    out = []
     for c in pick_stories(conn, now):
-        if len(made) >= QUESTIONS:
-            break
-        # Up to 4 sources per story, one per site.
         seen, stories = set(), []
         for r in sorted(c, key=lambda r: -r["published_at"]):
             s = site_of(r["link"])
@@ -188,29 +181,139 @@ def generate(conn, quiz_date=None, now=None, ask=None):
                 seen.add(s)
                 stories.append(r)
         stories = stories[:4]
+        key = "s" + str(min(r["id"] for r in c))
+        out.append((key, build_prompt(stories),
+                    [{"title": r["title"], "link": r["link"], "source": r["feed_title"]} for r in stories]))
+    return out
+
+
+def generate(conn, quiz_date=None, now=None, ask=None, deadline=None):
+    """Write the daily quiz for quiz_date (default today), or carry on writing
+    it. With a deadline (unix time) it stops in time and the next call picks up
+    where it left off. Returns the quiz id once it is ready, else None.
+    `ask` lets tests replace the LLM call."""
+    quiz_date = quiz_date or date.today().isoformat()
+    qid, status, _ = ensure_quiz(conn, "daily", "", quiz_date)
+    if status == "ready":
+        return qid
+    ask = ask or (lambda prompt: llm.ask_json(SYSTEM, prompt, QUESTION_SCHEMA, effort="medium"))
+    # Never 'failed': early in the day there may be too few stories, and
+    # each later run brings new headlines to try.
+    status = write_questions(conn, qid, daily_candidates(conn, now), ask, deadline, seed=quiz_date,
+                             can_fail=False)
+    return qid if status == "ready" else None
+
+
+# ---------------------------------------------------------------- writing questions
+
+WORKERS = 5             # questions written at once
+CALL_SECONDS = 75       # time to allow for one call when watching a deadline
+MIN_READY = 3           # fewest questions worth publishing once stories run out
+LOCK_SECONDS = 6 * 60   # a run that holds a quiz this long has died
+
+
+def progress(conn, qid):
+    """What has happened while writing a quiz: tried candidate keys and
+    counts of skipped/invalid/failed calls, with the last error."""
+    raw = db.get_meta(conn, f"quiz_progress:{qid}", "")
+    p = json.loads(raw) if raw else {}
+    p.setdefault("tried", [])
+    for k in ("skipped", "errors", "made"):
+        p.setdefault(k, 0)
+    p.setdefault("last_error", "")
+    return p
+
+
+def _save_progress(conn, qid, p):
+    db.set_meta(conn, f"quiz_progress:{qid}", json.dumps(p))
+
+
+def _count(conn, qid):
+    return conn.execute("SELECT COUNT(*) FROM questions WHERE quiz_id = ?", (qid,)).fetchone()[0]
+
+
+def write_questions(conn, qid, candidates, ask, deadline=None, seed="", target=QUESTIONS,
+                    can_fail=True):
+    """Write questions for quiz `qid` from `candidates` [(key, prompt, sources)],
+    several at a time, saving each one as soon as it is written. Candidates
+    already tried for this quiz are not tried again, so a run that stops (a
+    deadline, a crash, a host time limit) loses nothing. Returns the quiz's
+    status: 'ready' (enough questions, or the candidates ran out with at least
+    MIN_READY), 'failed' (ran out with fewer), or 'working' (more to do)."""
+    import time
+    from concurrent.futures import ThreadPoolExecutor, as_completed
+    now = time.time()
+    lock = db.get_meta(conn, f"quiz_lock:{qid}", "")
+    if lock and now - float(lock) < LOCK_SECONDS:
+        return "working"                         # another run is writing it
+    db.set_meta(conn, f"quiz_lock:{qid}", str(now))
+    conn.execute("UPDATE quizzes SET status = 'working' WHERE id = ? AND status <> 'ready'", (qid,))
+    conn.commit()
+    p = progress(conn, qid)
+    tried = set(p["tried"])
+    todo = [c for c in candidates if c[0] not in tried]
+    have = _count(conn, qid)
+
+    def time_left():
+        return deadline is None or time.time() < deadline - CALL_SECONDS
+
+    def one(cand):
         try:
-            q = validate(ask(build_prompt(stories)))
-        except llm.LLMError as e:
-            log.warning("quiz question failed: %s", e)
-            continue
-        if q is None:
-            continue
-        q = shuffle_options(q, f"{quiz_date}-{len(made)}")
-        q["sources"] = [{"title": r["title"], "link": r["link"], "source": r["feed_title"]} for r in stories]
-        made.append(q)
-    if not made:
-        log.warning("no quiz questions generated for %s", quiz_date)
-        return None
-    qid = conn.execute("INSERT INTO quizzes (kind, params, quiz_date, status, created_at)"
-                       " VALUES ('daily', '', ?, 'ready', ?) RETURNING id",
-                       (quiz_date, db.now())).fetchone()[0]
-    _store_questions(conn, qid, made)
-    log.info("quiz %s: %d questions", quiz_date, len(made))
-    return qid
+            return cand, validate(ask(cand[1])), None
+        except Exception as e:                   # an API error must not stop the others
+            return cand, None, e
+
+    try:
+        with ThreadPoolExecutor(max_workers=WORKERS) as pool:
+            running = set()
+            it = iter(todo)
+            while True:
+                while len(running) < WORKERS and have + len(running) < target and time_left():
+                    cand = next(it, None)
+                    if cand is None:
+                        break
+                    running.add(pool.submit(one, cand))
+                if not running:
+                    break
+                done = next(as_completed(running))
+                running.discard(done)
+                cand, q, err = done.result()
+                p["tried"].append(cand[0])
+                if err is not None:
+                    p["errors"] += 1
+                    p["last_error"] = f"{type(err).__name__}: {err}"[:300]
+                    log.warning("quiz %s: question failed: %s", qid, p["last_error"])
+                elif q is None:
+                    p["skipped"] += 1
+                elif have < target:
+                    q = shuffle_options(q, f"{seed}-{qid}-{have}")
+                    q["sources"] = cand[2]
+                    _store_questions(conn, qid, [q], start=have)
+                    have += 1
+                    p["made"] += 1
+                _save_progress(conn, qid, p)
+                conn.commit()
+        exhausted = all(c[0] in set(p["tried"]) for c in candidates)
+        if have >= target or (exhausted and have >= MIN_READY):
+            status = "ready"
+        elif exhausted and can_fail:
+            status = "failed"
+            if not p["last_error"] and not candidates:
+                p["last_error"] = "no suitable stories or items to ask about"
+        else:
+            status = "working"
+        conn.execute("UPDATE quizzes SET status = ? WHERE id = ?", (status, qid))
+        _save_progress(conn, qid, p)
+        log.info("quiz %s: %s, %d questions (%d skipped, %d errors)", qid, status, have,
+                 p["skipped"], p["errors"])
+        return status
+    finally:
+        db.set_meta(conn, f"quiz_lock:{qid}", "")
+        conn.commit()
 
 
-def _store_questions(conn, qid, made):
-    for pos, q in enumerate(made):
+def _store_questions(conn, qid, made, start=0):
+    for pos, q in enumerate(made, start):
         conn.execute(
             "INSERT INTO questions (quiz_id, position, question, options_json, answer_index,"
             " explanation, sources_json) VALUES (?,?,?,?,?,?,?)",
@@ -253,6 +356,8 @@ Rules:
 - Ask about a plain fact (who, what, where, when). No opinion questions, no
   trick or "gotcha" questions, no questions that take a side on politics.
 - The explanation is one neutral sentence saying what the source states.
+- Write the question, options and explanation in English, whatever the
+  language of the item.
 - Set skip to true (and leave the other fields empty) if the item is satire or
   opinion, if it is about an ongoing tragedy, if its facts look uncertain or
   garbled (e.g. bad OCR), or if it has no clear checkable fact."""
@@ -310,28 +415,13 @@ def ensure_quiz(conn, kind, params, quiz_date):
     return qid[0], "pending", True
 
 
-def fill_history_quiz(conn, qid, where, params, seed, ask=None):
-    """Write questions for a pending history quiz; marks it ready or failed."""
+def fill_history_quiz(conn, qid, where, params, seed, ask=None, deadline=None):
+    """Write (or carry on writing) a history quiz. Returns its status."""
     ask = ask or (lambda prompt: llm.ask_json(HISTORY_SYSTEM, prompt, QUESTION_SCHEMA, effort="medium"))
-    made = []
-    for r in history_candidates(conn, where, params, seed):
-        if len(made) >= QUESTIONS:
-            break
-        try:
-            q = validate(ask(build_history_prompt(r)))
-        except llm.LLMError as e:
-            log.warning("history question failed: %s", e)
-            continue
-        if q is None:
-            continue
-        q = shuffle_options(q, f"{qid}-{len(made)}")
-        q["sources"] = [{"title": r["title"], "link": r["link"], "source": source_label(r)}]
-        made.append(q)
-    if made:
-        _store_questions(conn, qid, made)
-    conn.execute("UPDATE quizzes SET status = ? WHERE id = ?", ("ready" if made else "failed", qid))
-    conn.commit()
-    return len(made)
+    cands = [("i" + str(r["id"]), build_history_prompt(r),
+              [{"title": r["title"], "link": r["link"], "source": source_label(r)}])
+             for r in history_candidates(conn, where, params, seed)]
+    return write_questions(conn, qid, cands, ask, deadline, seed=seed)
 
 
 def onthisday_where(month, day, this_year):
@@ -355,41 +445,36 @@ def history_spec(kind, params, quiz_date):
     return w, p, lo % 2 ** 31 + hi % 997
 
 
-STALE_CLAIM = 15 * 60
-
-
-def fill_pending(conn, deadline, ask=None, per_quiz=120):
-    """Write pending history quizzes until less than `per_quiz` seconds are
-    left. Used where no background thread survives the request (Vercel).
-    A quiz is claimed first so two overlapping runs never write the same one;
-    a claim older than 15 minutes (a run that died) is released."""
+def fill_pending(conn, deadline, ask=None):
+    """Write requested history quizzes until the deadline. Used where no
+    background thread survives the request (Vercel); a quiz not finished in
+    one run is carried on in the next."""
     import time
-    now = db.now()
-    conn.execute("UPDATE quizzes SET status = 'pending' WHERE status = 'working' AND created_at < ?",
-                 (now - STALE_CLAIM,))
-    conn.commit()
     done = 0
-    while time.time() < deadline - per_quiz:
-        row = conn.execute("SELECT id, kind, params, quiz_date FROM quizzes WHERE status = 'pending'"
-                           " AND kind IN ('onthisday', 'range') ORDER BY id LIMIT 1").fetchone()
+    while time.time() < deadline - CALL_SECONDS:
+        rows = conn.execute("SELECT id, kind, params, quiz_date FROM quizzes WHERE status IN ('pending', 'working')"
+                            " AND kind IN ('onthisday', 'range') ORDER BY id").fetchall()
+        row = next((r for r in rows if not _locked(conn, r["id"])), None)
         if not row:
             break
-        # created_at doubles as the claim time while a quiz is being written
-        claimed = conn.execute("UPDATE quizzes SET status = 'working', created_at = ? WHERE id = ?"
-                               " AND status = 'pending'", (db.now(), row["id"])).rowcount
-        conn.commit()
-        if not claimed:
-            continue
         try:
             w, p, seed = history_spec(row["kind"], row["params"], row["quiz_date"])
-            fill_history_quiz(conn, row["id"], w, p, seed, ask)
+            fill_history_quiz(conn, row["id"], w, p, seed, ask, deadline)
         except Exception:
             log.exception("history quiz %s failed", row["id"])
             conn.rollback()
             conn.execute("UPDATE quizzes SET status = 'failed' WHERE id = ?", (row["id"],))
             conn.commit()
         done += 1
+        if conn.execute("SELECT status FROM quizzes WHERE id = ?", (row["id"],)).fetchone()[0] == "working":
+            break                                # out of time for this run
     return done
+
+
+def _locked(conn, qid):
+    import time
+    lock = db.get_meta(conn, f"quiz_lock:{qid}", "")
+    return bool(lock) and time.time() - float(lock) < LOCK_SECONDS
 
 
 def generate_onthisday(conn, today=None, ask=None):

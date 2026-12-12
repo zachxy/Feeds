@@ -3,6 +3,7 @@
 {% block head %}{% endblock %}
 {% block body %}
 <p class="m">quizzes: <a href="/quiz">today's news</a> · <a href="/quiz/history">this day in history</a> · <a href="/quiz/range">pick a date range</a></p>
+{% if writing is not none %}<p class="m">Today's quiz is being written ({{ writing }} of 10 questions so far); here is the latest finished one.</p>{% endif %}
 {% if not quiz %}
 <p>No quiz yet. {% if daily %}A news quiz is made every morning at 6:00 from the day's headlines.{% else %}History quizzes are written from the timeline when asked; this server can't write one right now.{% endif %}</p>
 {% elif quiz.status in ('pending', 'working') %}

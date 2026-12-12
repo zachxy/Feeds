@@ -297,6 +297,11 @@ def create_app(db_path=None):
     def can_generate():
         return app.config["QUIZ_ASK"] is not None or llm.available()
 
+    def local_date():
+        """Today in the site's time zone (TZ_NAME), which the 6:00 quiz uses."""
+        from .jobs import local_today
+        return local_today().date()
+
     def past_daily():
         return conn().execute("SELECT quiz_date FROM quizzes WHERE kind = 'daily' AND status = 'ready'"
                               " ORDER BY quiz_date DESC LIMIT 60").fetchall()
@@ -311,19 +316,23 @@ def create_app(db_path=None):
         score = sum(1 for qu, ch in zip(questions, results or []) if ch == qu["answer_index"])
         return render_template("quiz.html", quiz=q, questions=questions, results=results, score=score,
                                title=title, action=action, past=past_daily(),
-                               today=date.today().isoformat(), **extra)
+                               today=local_date().isoformat(), **extra)
 
     @app.route("/quiz")
     def quiz_today():
-        today = date.today().isoformat()
+        today = local_date().isoformat()
         q, questions = quiz.load(conn(), today)
-        if not q:
+        writing = None
+        if not q or q["status"] != "ready":
+            # Today's isn't finished: show the latest finished one meanwhile.
+            writing = len(questions) if q else None
             row = conn().execute("SELECT quiz_date FROM quizzes WHERE kind = 'daily' AND status = 'ready'"
                                  " ORDER BY quiz_date DESC LIMIT 1").fetchone()
             if row:
                 q, questions = quiz.load(conn(), row["quiz_date"])
         title = f"news quiz for {q['quiz_date']}" if q else "news quiz"
-        return show_quiz(q, questions, title, f"/quiz/{q['quiz_date']}" if q else "", daily=True)
+        return show_quiz(q, questions, title, f"/quiz/{q['quiz_date']}" if q else "", daily=True,
+                         writing=writing)
 
     @app.route("/quiz/<quiz_date>", methods=["GET", "POST"])
     def quiz_day(quiz_date):
@@ -337,7 +346,7 @@ def create_app(db_path=None):
     @app.route("/quiz/history", methods=["GET", "POST"])
     @app.route("/quiz/history/<quiz_date>", methods=["GET", "POST"])
     def history_quiz(quiz_date=None):
-        today = date.today()
+        today = local_date()
         if quiz_date:
             try:
                 d = date.fromisoformat(quiz_date)
@@ -525,9 +534,13 @@ def create_app(db_path=None):
                                   r["n"], browse.label_for_key(r["lo"]), browse.label_for_key(r["hi"]))
                                  for r in per_source])
             _status_cache["s"] = hit
+        quizzes = [(r["kind"], r["quiz_date"], r["params"], r["status"],
+                    conn().execute("SELECT COUNT(*) FROM questions WHERE quiz_id = ?", (r["id"],)).fetchone()[0],
+                    quiz.progress(conn(), r["id"]))
+                   for r in conn().execute("SELECT * FROM quizzes ORDER BY id DESC LIMIT 10").fetchall()]
         jobs = conn().execute("SELECT * FROM backfill_jobs ORDER BY id DESC LIMIT 50").fetchall()
         size = db.size_bytes(conn(), app.config["DB_PATH"])
-        return render_template("status.html", per_source=hit[1], jobs=jobs, size=size,
+        return render_template("status.html", per_source=hit[1], jobs=jobs, size=size, quizzes=quizzes,
                                dialect=conn().dialect, warn=size > db.SQLITE_WARN_BYTES and conn().dialect == "sqlite")
 
     @app.route("/about")

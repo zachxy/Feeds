@@ -297,12 +297,14 @@ that carry on in the next call).
   (for the 6:00 quiz), `CONTACT`, `SITE_URL`, `WORK_BUDGET_SECONDS`,
   `AUTO_SEED`, `APPROVED_SOURCES_OFF`.
 - **Time limit and quizzes.** Each run works for `WORK_BUDGET_SECONDS`
-  (default 50, safe under any plan's limit). Writing a quiz takes a few
-  minutes of API calls, so quizzes are only written when the budget is 200
-  or more. To turn them on, raise the function time limit in **Settings →
-  Functions** (e.g. 300 seconds, if your plan allows it) and set
-  `WORK_BUDGET_SECONDS` about 60 below it (e.g. 240). History quizzes asked
-  for on the site wait as "being written" until the next scheduled run.
+  (default 50, safe under any plan's limit). Quizzes get up to half of each
+  run once the budget is 90 or more: questions are written five at a time
+  and saved one by one, so a quiz not finished in one run is carried on in
+  the next, without asking about the same story twice. To turn quizzes on,
+  raise the function time limit in **Settings → Functions** (e.g. 300
+  seconds, if your plan allows it) and set `WORK_BUDGET_SECONDS` about 60
+  below it (e.g. 240). Until today's quiz is ready, /quiz shows the latest
+  finished one; `/status` lists each quiz's progress and its last error.
 - **Database size.** Neon's free tier holds the feed list and months of
   headlines; a large history back-fill won't fit. Run back-fills
   (`scripts/backfill.py`) from your computer with the same `DATABASE_URL`.

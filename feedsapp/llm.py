@@ -26,7 +26,9 @@ def client():
     global _client
     if _client is None:
         import anthropic
-        _client = anthropic.Anthropic()
+        # A reader or a time-limited scheduled run is waiting: fail a stuck
+        # call after a minute instead of the SDK's default ten.
+        _client = anthropic.Anthropic(timeout=60.0, max_retries=2)
     return _client
 
 
