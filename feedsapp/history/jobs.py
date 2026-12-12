@@ -6,6 +6,7 @@ stop at any time and continue later. Pausing is a flag in the database that
 the runner checks between units; Ctrl-C does the same.
 """
 import json
+import os
 import logging
 import threading
 import time
@@ -93,6 +94,23 @@ def resume(conn, job_id):
     conn.commit()
 
 
+def max_db_mb():
+    """Back-fills pause when the database reaches this size, so a hosted
+    database's plan limit (e.g. Neon's free 0.5 GB) is never hit; a full
+    database would also stop the site saving new headlines. 0 = no limit."""
+    try:
+        return int(os.environ.get("BACKFILL_MAX_DB_MB", "400"))
+    except ValueError:
+        return 400
+
+
+def too_big(conn):
+    limit = max_db_mb()
+    if not limit or conn.dialect != "postgres":
+        return False
+    return db.size_bytes(conn) >= limit * 1024 * 1024
+
+
 def run(conn, job_id, stop_event=None, client=None, log_every=25):
     """Run a job from its cursor until done, paused, stopped or failed.
     Returns the final state."""
@@ -120,6 +138,11 @@ def run(conn, job_id, stop_event=None, client=None, log_every=25):
         if state == "pausing" or stop_event.is_set():
             set_state(conn, job_id, "paused")
             job_log(conn, job_id, f"paused at unit {idx} of {len(units)}")
+            return "paused"
+        if idx % 5 == 0 and too_big(conn):
+            set_state(conn, job_id, "paused")
+            job_log(conn, job_id, f"paused at unit {idx} of {len(units)}: the database has reached "
+                    f"BACKFILL_MAX_DB_MB ({max_db_mb()} MB); raise it once there is room")
             return "paused"
         unit = units[idx]
         try:

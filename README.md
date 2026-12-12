@@ -221,6 +221,11 @@ consulted for them); feed sites still go through robots.txt.
 `/status` shows item counts and date ranges per source, the job list and the
 database size.
 
+On a hosted PostgreSQL plan with a size limit, back-fills pause by themselves
+when the database reaches `BACKFILL_MAX_DB_MB` (default 400, under Neon's
+free 0.5 GB; 0 turns the check off). Raise it after upgrading the plan, then
+`scripts/backfill.py resume ID` and `run`.
+
 ### Moving to PostgreSQL
 
 SQLite is fine for tens of millions of rows, but when the database passes
