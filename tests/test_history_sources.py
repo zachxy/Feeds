@@ -1,6 +1,7 @@
 """Archive source parsers and importers, against small recorded-format samples."""
 import io
 import json
+import re
 import zipfile
 
 from fakes import FakeClient, Resp
@@ -290,7 +291,7 @@ def test_wikidata_splits_full_windows(conn, monkeypatch):
     monkeypatch.setattr(wikidata, "LIMIT", 2)
     calls = []
 
-    def fake_query(self, sparql):
+    def fake_query(self, sparql, tries=3):
         calls.append(sparql)
         if '"1900-01-01' in sparql and '"1910-01-01' in sparql:   # whole window: too many
             return {"results": {"bindings": [binding("Q9", "x", "1901-01-01T00:00:00Z", 9)] * 2}}
@@ -368,3 +369,25 @@ def test_year_page_entities_and_other_years():
     out = wikipedia.parse_year_page(text, 14)
     assert [(o["month"], o["day"]) for o in out] == [(8, 19)]
     assert out[0]["title"].startswith("Augustus")
+
+
+def test_wikidata_slow_window_is_split(monkeypatch):
+    src = wikidata.WikidataSource({"start": 0, "end": 4})
+    seen = []
+
+    def query(sparql, tries=3):
+        lo = re.search(r'\?time >= "(\d+)', sparql).group(1)
+        hi = re.search(r'\?time < "(\d+)', sparql).group(1)
+        seen.append((int(lo), int(hi)))
+        if int(hi) - int(lo) > 1:
+            raise IOError("Response ended prematurely")
+        return {"results": {"bindings": []}}
+    monkeypatch.setattr(src, "query", query)
+    assert src.fetch_window(0, 4) == []
+    assert (0, 1) in seen and (3, 4) in seen
+
+
+def test_wikidata_units_param():
+    src = wikidata.WikidataSource({"units": ["deep", "0:100"]})
+    src.prepare(None)
+    assert src.plan(None) == ["deep", "0:100"]

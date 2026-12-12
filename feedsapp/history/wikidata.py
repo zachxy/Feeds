@@ -13,6 +13,7 @@ model in wikibase:timeCalendarModel. Dates whose model is Julian are
 converted back to Julian for display (set "julian_display": false to skip).
 """
 import re
+import time
 from urllib.parse import urlencode
 
 from .. import hdate, items
@@ -163,18 +164,35 @@ class WikidataSource(Source):
         return self.params
 
     def plan(self, conn):
+        if self.params.get("units"):          # re-run chosen units, e.g. ones that failed
+            return list(self.params["units"])
         start = int(self.params["start"])
         return ["deep", f"before:{start}"] + [f"{a}:{b}" for a, b in plan_windows(
             start, int(self.params["end"]))]
 
-    def query(self, sparql):
+    def query(self, sparql, tries=3):
+        """Run a SPARQL query. The query service cuts off answers that take
+        too long; those are retried after a pause, then the error is raised
+        so a window can be split."""
         url = ENDPOINT + "?" + urlencode({"query": sparql, "format": "json"})
-        r = check_response(self.client.get(url, headers={"Accept": "application/sparql-results+json"}))
-        r.raise_for_status()
-        return r.json()
+        for attempt in range(tries):
+            try:
+                r = check_response(self.client.get(url, headers={"Accept": "application/sparql-results+json"}))
+                r.raise_for_status()
+                return r.json()
+            except (IOError, ValueError) as e:      # cut-off body, timeout, bad JSON, 5xx
+                if attempt == tries - 1 or "429" in str(e):
+                    raise
+                time.sleep(10 * (attempt + 1))
 
     def fetch_window(self, lo, hi, depth=0):
-        data = self.query(window_query(lo, hi))
+        try:
+            data = self.query(window_query(lo, hi), tries=2 if hi - lo > 1 else 3)
+        except (IOError, ValueError):
+            if hi - lo > 1 and depth < 12:          # too slow as a whole: split it
+                mid = (lo + hi) // 2
+                return self.fetch_window(lo, mid, depth + 1) + self.fetch_window(mid, hi, depth + 1)
+            raise
         rows = data.get("results", {}).get("bindings", [])
         if len(rows) >= LIMIT and hi - lo > 1 and depth < 12:
             mid = (lo + hi) // 2
