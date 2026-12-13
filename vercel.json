@@ -1,5 +1,5 @@
 {
   "crons": [
-    { "path": "/cron/work", "schedule": "0 11 * * *" }
+    { "path": "/cron/work", "schedule": "30 12 * * *" }
   ]
 }

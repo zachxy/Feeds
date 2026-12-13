@@ -560,7 +560,7 @@ feedsapp/browse.py     date range, sort, filters, zoom counts, gaps
 feedsapp/accounts.py   users, cookie settings, saved views, CSRF
 feedsapp/history/      back-fill job runner and one module per source
 scripts/               seed.py, review.py, run_jobs.py, backfill.py, migrate_to_postgres.py
-vercel.json            Vercel: daily backup run of /cron/work
+vercel.json            Vercel: daily backup run of /cron/work (12:30 UTC, after 6 am in US time zones)
 .github/workflows/     feeds-cron.yml: calls /cron/work every 10 minutes
 tests/                 parser, dedupe, fetch, quiz, web, dates, sources, jobs, archive pages
 ```
