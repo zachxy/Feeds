@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 
 from flask import (Flask, abort, g, redirect, render_template, request, session, url_for)
 
-from . import accounts, browse, config, db, hdate, lang as langs, llm, quiz, reader, topics
+from . import accounts, briefing, browse, config, db, hdate, lang as langs, llm, quiz, reader, topics
 from .items import KINDS, SOURCES
 
 log = logging.getLogger(__name__)
@@ -361,6 +361,23 @@ def create_app(db_path=None):
         title = f"news quiz for {q['quiz_date']}" if q else "news quiz"
         return show_quiz(q, questions, title, f"/quiz/{q['quiz_date']}" if q else "", daily=True,
                          writing=writing)
+
+    @app.route("/today")
+    @app.route("/today/<brief_date>")
+    def today(brief_date=None):
+        """The daily briefing: the latest one, or one date's."""
+        if brief_date is not None and not briefing.DATE_RE.match(brief_date):
+            abort(404)
+        got = briefing.load(conn(), brief_date)
+        if brief_date and not got:
+            abort(404)
+        past = briefing.dates(conn())
+        if not got:
+            return render_template("today.html", day=None, content=None, past=past)
+        day, content, made_by = got
+        stale = brief_date is None and day < local_date().isoformat()
+        return render_template("today.html", day=day, content=content, made_by=made_by, past=past,
+                               sources=briefing.source_rows(conn(), content), stale=stale)
 
     @app.route("/quiz/<quiz_date>", methods=["GET", "POST"])
     def quiz_day(quiz_date):

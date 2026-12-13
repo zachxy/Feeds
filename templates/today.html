@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% block title %}today{{ ' ' ~ day if day }} - feeds{% endblock %}
+{% block body %}
+{% if not content %}
+<h1>today</h1>
+<p>No briefing yet.</p>
+{% else %}
+<h1>{{ content.title or 'Your daily briefing' }}</h1>
+{% if stale %}<p class="m">This is the latest briefing, from {{ day }}; today's isn't written yet.</p>{% endif %}
+{% if content.intro %}<p class="m">{{ content.intro }}</p>{% endif %}
+{% for sec in content.sections %}
+<h2>{{ sec.heading }}</h2>
+{% for st in sec.stories %}
+<p><b>{{ st.title }}</b>{% for para in st.paragraphs %}{{ ' ' if loop.first }}{{ para }}{% if not loop.last %}</p>
+<p>{% endif %}{% endfor %}</p>
+{% if st.bullets %}<ul>{% for bl in st.bullets %}<li>{{ bl }}</li>{% endfor %}</ul>{% endif %}
+{% if st.say %}<p><i>If it comes up:</i> “{{ st.say }}”</p>{% endif %}
+{% if st.sources %}<p class="m">sources: {% for i in st.sources if i in sources %}{% set r = sources[i] %}<a href="/i/{{ i }}" title="{{ r.title }}">{{ r.feed_title or r.source_name or 'item' }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% endfor %}
+{% endfor %}
+{% if content.note %}<p class="m">{{ content.note }}</p>{% endif %}
+<p class="m">{{ 'Written by hand' if made_by == 'hand' else 'Written by an AI model' }} from the headlines and summaries stored here; follow a source for the full story.</p>
+{% endif %}
+{% if past|length > 1 or (past and not content) %}<p class="m">past briefings: {% for d in past %}{% if d == day %}<b>{{ d }}</b>{% else %}<a href="/today/{{ d }}">{{ d }}</a>{% endif %}{{ ' · ' if not loop.last }}{% endfor %}</p>{% endif %}
+{% endblock %}

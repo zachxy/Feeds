@@ -348,6 +348,20 @@ scheduled runs, a few thousand at a time.
 Passwords are hashed (werkzeug, scrypt); a username is locked for 15 minutes
 after 10 failed logins; every form that changes something carries a CSRF token.
 
+## Daily briefing (/today)
+
+`/today` shows the latest daily briefing, and `/today/YYYY-MM-DD` past ones:
+"need to know" (the stories most outlets covered) and "small talk" (sports,
+music, film and TV, tech), each story with links to the stored headlines it
+came from. For now briefings are written by hand as JSON files in
+`data/briefings/` (shape in `feedsapp/briefing.py`) and loaded with
+
+    python scripts/briefing.py load data/briefings/2026-12-13.json
+
+Sources are item ids or text from a headline's title; satire and opinion are
+never kept as sources. An AI-written version can later save into the same
+table with `made_by='ai'`.
+
 ## History quizzes
 
 - `/quiz/history` — "this day in history": 10 questions from items dated

@@ -36,7 +36,7 @@ p { max-width: 45em; }
 {% block head %}{% endblock %}
 </head>
 <body>
-<div class="hdr"><a href="/"><b>feeds</b></a> |
+<div class="hdr"><a href="/"><b>feeds</b></a> | <a href="/today">today</a> |
 {% for c in NAV %}<a href="/c/{{ c }}">{{ c }}</a> | {% endfor %}<a href="/quiz">quiz</a> | <a href="/feeds">all feeds</a> | <a href="/about">about</a></div>
 {% block body %}{% if message %}<p>{{ message }}</p>{% endif %}{% endblock %}
 <div class="foot">more: {% for c in CATEGORIES if c not in NAV %}<a href="/c/{{ c }}">{{ c }}</a> {% endfor %}| <a href="/onthisday">on this day</a> | <a href="/my">my feed</a> | <a href="/settings">settings</a> |

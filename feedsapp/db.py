@@ -98,6 +98,14 @@ CREATE TABLE IF NOT EXISTS item_bodies (
     origin      TEXT NOT NULL DEFAULT '',
     fetched_at  BIGINT NOT NULL
 );
+-- The daily briefing (/today): need-to-know and small talk, one per date,
+-- as JSON (see briefing.py). made_by is 'hand' or 'ai'.
+CREATE TABLE IF NOT EXISTS briefings (
+    brief_date TEXT PRIMARY KEY,
+    content    TEXT NOT NULL,
+    made_by    TEXT NOT NULL DEFAULT 'hand',
+    created_at {big} NOT NULL
+);
 CREATE TABLE IF NOT EXISTS quizzes (
     id         {pk},
     kind       TEXT NOT NULL DEFAULT 'daily',   -- daily|onthisday|range
