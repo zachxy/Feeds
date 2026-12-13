@@ -98,6 +98,8 @@ def _cookie_prefs():
             "cats": [c for c in p.get("cats", []) if c in config.CATEGORIES],
             "topics": [t for t in p.get("topics", []) if topics.valid(t)],
             "areas": [a for a in p.get("areas", []) if areas.valid(a)],
+            "wider": p.get("wider", True) is not False,
+            "translate": bool(p.get("translate")),
             "hidden": [int(x) for x in p.get("hidden", [])][:MAX_HIDDEN],
             "views": p.get("views", [])[:MAX_VIEWS]}
 
@@ -111,8 +113,7 @@ def get_prefs(conn, user):
         "cats": [r[0] for r in conn.execute("SELECT category FROM user_categories WHERE user_id=?", (uid,))],
         "topics": [r[0] for r in conn.execute("SELECT topic FROM user_topics WHERE user_id=?", (uid,))
                    if topics.valid(r[0])],
-        "areas": [r[0] for r in conn.execute("SELECT area FROM user_areas WHERE user_id=? ORDER BY area", (uid,))
-                  if areas.valid(r[0])],
+        **_area_prefs([r[0] for r in conn.execute("SELECT area FROM user_areas WHERE user_id=?", (uid,))]),
         "hidden": [r[0] for r in conn.execute("SELECT feed_id FROM user_hidden_feeds WHERE user_id=?",
                                               (uid,))],
         "views": [{"id": r["id"], "name": r["name"], "query": r["query"]} for r in conn.execute(
@@ -120,17 +121,41 @@ def get_prefs(conn, user):
     }
 
 
-def set_areas(conn, user, keys):
+# Two settings ride along in user_areas as rows that are not area keys:
+# "~narrow" (only the chosen areas, not the wider areas around them) and
+# "~translate" (show English translations of headlines when there are any).
+NARROW, TRANSLATE = "~narrow", "~translate"
+
+
+def _area_prefs(rows):
+    return {"areas": sorted((r for r in rows if areas.valid(r)), key=lambda k: [a[0] for a in areas.AREAS].index(k)),
+            "wider": NARROW not in rows, "translate": TRANSLATE in rows}
+
+
+def set_areas(conn, user, keys, wider=True):
     """Replace the local areas a visitor follows."""
     keys = [k for k in dict.fromkeys(keys or []) if areas.valid(k)]
     if not user:
         p = _cookie_prefs()
-        p["areas"] = keys
+        p["areas"], p["wider"] = keys, bool(wider)
         session["prefs"] = p
         return
+    translate = get_prefs(conn, user)["translate"]
     conn.execute("DELETE FROM user_areas WHERE user_id=?", (user["id"],))
-    for k in keys:
+    for k in keys + ([] if wider else [NARROW]) + ([TRANSLATE] if translate else []):
         conn.execute("INSERT OR IGNORE INTO user_areas (user_id, area) VALUES (?,?)", (user["id"], k))
+    conn.commit()
+
+
+def set_translate(conn, user, on):
+    if not user:
+        p = _cookie_prefs()
+        p["translate"] = bool(on)
+        session["prefs"] = p
+        return
+    conn.execute("DELETE FROM user_areas WHERE user_id=? AND area=?", (user["id"], TRANSLATE))
+    if on:
+        conn.execute("INSERT INTO user_areas (user_id, area) VALUES (?,?)", (user["id"], TRANSLATE))
     conn.commit()
 
 
@@ -256,7 +281,9 @@ def merge_cookie_prefs(conn, user):
     if p.get("topics"):
         set_selection(conn, user, topic_keys=sorted(set(have["topics"]) | set(p["topics"])))
     if p.get("areas"):
-        set_areas(conn, user, sorted(set(have["areas"]) | set(p["areas"])))
+        set_areas(conn, user, sorted(set(have["areas"]) | set(p["areas"])), wider=p.get("wider", True) is not False)
+    if p.get("translate"):
+        set_translate(conn, user, True)
     for f in p.get("hidden", []):
         try:
             set_source(conn, user, int(f), "hide")

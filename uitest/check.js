@@ -57,6 +57,7 @@ const PAGES = [
   ['range quiz', '/quiz/range'],
   ['local, choose areas', '/c/local'],
   ['local, one area', '/c/local?area=southlake'],
+  ['local, France', '/c/local?area=fr'],
   ['my feed', '/my'],
   ['settings', '/settings'],
   ['settings search', '/settings?q=herald'],

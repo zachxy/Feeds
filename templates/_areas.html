@@ -1,7 +1,7 @@
-{% macro areas_form(chosen, next_url, button='save areas') %}
+{% macro areas_form(chosen, wider, next_url, button='save areas') %}
 <form method="post" action="/areas"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ next_url }}">
-{% for rk, rl, places in AREA_REGIONS %}<fieldset><legend><label><input type="checkbox" name="area" value="{{ rk }}"{% if rk in chosen %} checked{% endif %}> <b>{{ rl }}</b></label></legend>
-<p>{% for k, l in places %}<label class="nw"><input type="checkbox" name="area" value="{{ k }}"{% if k in chosen %} checked{% endif %}> {{ l }}</label> {% endfor %}</p></fieldset>
-{% endfor %}<p><input type="submit" value="{{ button }}"></p></form>
-<p class="m">Ticking a whole region includes every place in it and the region-wide outlets. Ticking a place shows only that place's own sources (city hall, schools, local papers).</p>
+<p>{% for k, l, d in AREA_TREE %}{% if d == 0 and not loop.first %}</p><p>{% endif %}<label style="display: block; margin-left: {{ d * 1.2 }}em"><input type="checkbox" name="area" value="{{ k }}"{% if k in chosen %} checked{% endif %}> {% if d == 0 %}<b>{{ l }}</b>{% else %}{{ l }}{% endif %}</label>{% endfor %}</p>
+<p><label><input type="checkbox" name="wider" value="1"{% if wider %} checked{% endif %}> also show news from the wider areas around them (region, county or département, country)</label></p>
+<p><input type="submit" value="{{ button }}"></p></form>
+<p class="m">An area includes the places inside it. With "wider" ticked, a town also brings the news of the areas it sits in: ticking only Saint-Béat-Lez gives Saint-Béat, Comminges, Haute-Garonne, Occitanie and national French news.</p>
 {% endmacro %}

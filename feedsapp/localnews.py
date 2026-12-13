@@ -65,21 +65,39 @@ def add(conn, entry, url, meta):
     if row:
         fid = row["id"]
         keys = areas.unpack(row["areas"]) + [k for k in entry["areas"] if k not in areas.unpack(row["areas"])]
-        cat = row["category"] if row["category"] == "satire" else "local"
+        cat = row["category"] if row["category"] == "satire" else areas.category_for(entry["areas"])
         conn.execute("UPDATE feeds SET areas = ?, category = ?, needs_review = 0 WHERE id = ?",
                      (areas.pack(keys), cat, fid))
     else:
         fid, _ = db.upsert_feed(conn, url, title=entry["name"] or (meta or {}).get("title", ""),
                                 site_url=(meta or {}).get("site_url") or entry["site"],
-                                description=(meta or {}).get("description", ""), category="local",
+                                description=(meta or {}).get("description", ""), category=areas.category_for(entry["areas"]),
                                 category_source="list", source_list="local")
         conn.execute("UPDATE feeds SET areas = ? WHERE id = ?", (areas.pack(entry["areas"]), fid))
     conn.commit()
     return fid
 
 
+# National outlets already imported from the country folders of the
+# awesome-rss-feeds list (feeds.region) count as that country's news.
+COUNTRY_AREAS = {"France": "fr"}
+
+
+def tag_country_feeds(conn):
+    n = 0
+    for region, key in COUNTRY_AREAS.items():
+        n += conn.execute("UPDATE feeds SET areas = ? WHERE region = ? AND areas = ''",
+                          (areas.pack([key]), region)).rowcount or 0
+    conn.commit()
+    return n
+
+
 def run(conn, client=None, deadline=None, entries=None):
     """Import list entries not yet tried. Returns (added, skipped, left)."""
+    if db.get_meta(conn, "country_areas_tagged") != "1":
+        tag_country_feeds(conn)
+        db.set_meta(conn, "country_areas_tagged", "1")
+        conn.commit()
     if os.environ.get("AUTO_SEED", "1").lower() in ("0", "false", "no", "off") and entries is None:
         return 0, 0, 0
     entries = read_list() if entries is None else entries

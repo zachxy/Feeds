@@ -18,9 +18,15 @@
 <input type="submit" value="save categories"></form>
 
 <h2 id="areas">3. local news areas</h2>
-{% from "_areas.html" import areas_form %}{{ areas_form(prefs.areas, '/settings#areas') }}
+{% from "_areas.html" import areas_form %}{{ areas_form(prefs.areas, prefs.wider, '/settings#areas') }}
 
-<h2 id="sources">4. sources</h2>
+<h2 id="translate">4. translation</h2>
+<form method="post" action="/prefs/translate"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="/settings#translate">
+<p><label><input type="checkbox" name="on" value="1"{% if prefs.translate %} checked{% endif %}> show English translations of foreign-language headlines and articles when there is one</label></p>
+<input type="submit" value="save"></form>
+<p class="m">Free machine translation ({{ TR_SERVICE }}). New headlines from the local areas you follow are translated automatically, within the service's free daily limit; any foreign-language article has a "translate into English" button. Originals stay one click away.</p>
+
+<h2 id="sources">5. sources</h2>
 <form method="get" action="/settings#sources">find a source: <input type="text" name="q" value="{{ q }}" placeholder="bbc, vogue, nasa"> <input type="submit" value="search"></form>
 <p class="m">or list a category: {% for c in CATEGORIES %}<a href="/settings?in={{ c }}#sources">{{ c }}</a> {% endfor %}</p>
 {% if q or scope_cat %}
@@ -33,7 +39,7 @@
 {% endif %}
 {% if prefs.feeds %}<p>In my feed ({{ prefs.feeds|length }}): {% for fid in prefs.feeds %}<a href="/f/{{ fid }}">{{ named.get(fid, '#' ~ fid) }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
 
-<h2 id="hidden">5. hidden sources</h2>
+<h2 id="hidden">6. hidden sources</h2>
 {% if prefs.hidden %}<ul>{% for fid in prefs.hidden %}<li><a href="/f/{{ fid }}">{{ named.get(fid, '#' ~ fid) }}</a> <form class="inl" method="post" action="/source/{{ fid }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="unhide"><input type="hidden" name="next" value="/settings#hidden"><input type="submit" value="show again"></form></li>
 {% endfor %}</ul>{% else %}<p class="m">None. Use "hide" next to any headline, or the hide column above.</p>{% endif %}
 {% endblock %}

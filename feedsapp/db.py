@@ -154,6 +154,17 @@ CREATE TABLE IF NOT EXISTS user_topics (
     PRIMARY KEY (user_id, topic)
 );
 -- Sources a user never wants to see, on any list page.
+-- Machine translations of items (title, summary and, when someone asked
+-- for the article in translation, its text blocks as JSON).
+CREATE TABLE IF NOT EXISTS translations (
+    item_id    {big} NOT NULL REFERENCES items(id) ON DELETE CASCADE,
+    target     TEXT NOT NULL,
+    title      TEXT NOT NULL,
+    summary    TEXT NOT NULL DEFAULT '',
+    body_json  TEXT NOT NULL DEFAULT '',
+    created_at {big} NOT NULL,
+    PRIMARY KEY (item_id, target)
+);
 -- Local news areas a user follows (keys from feedsapp/areas.py).
 CREATE TABLE IF NOT EXISTS user_areas (
     user_id {big} NOT NULL REFERENCES users(id) ON DELETE CASCADE,

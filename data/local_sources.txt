@@ -31,3 +31,27 @@ keller | City of Keller news | https://www.cityofkeller.com | https://www.cityof
 plano,frisco | Local Profile | https://localprofile.com
 plano | City of Plano news | https://www.plano.gov | https://www.plano.gov/RSSFeed.aspx?ModID=1&CID=All-newsflash.xml
 frisco | City of Frisco news | https://www.friscotexas.gov | https://www.friscotexas.gov/RSSFeed.aspx?ModID=1&CID=All-newsflash.xml
+
+# France: national news, then Occitanie, Haute-Garonne, Comminges and Saint-Béat-Lez.
+fr | franceinfo | https://www.francetvinfo.fr | https://www.francetvinfo.fr/titres.rss
+fr | Le Monde | https://www.lemonde.fr | https://www.lemonde.fr/rss/une.xml
+fr | Le Figaro | https://www.lefigaro.fr | https://www.lefigaro.fr/rss/figaro_actualites.xml
+fr | 20 Minutes | https://www.20minutes.fr | https://www.20minutes.fr/feeds/rss-une.xml
+fr | France 24 (français) | https://www.france24.com/fr/ | https://www.france24.com/fr/rss
+fr | Service-Public.fr: what changes for residents | https://www.service-public.fr | https://www.service-public.fr/abonnements/rss/actu-actu.rss
+fr | Vie publique: laws and public policy | https://www.vie-publique.fr | https://www.vie-publique.fr/rss
+occitanie | France 3 Occitanie | https://france3-regions.francetvinfo.fr/occitanie/ | https://france3-regions.francetvinfo.fr/occitanie/rss
+occitanie | ici Occitanie (France Bleu) | https://www.francebleu.fr/occitanie
+occitanie | Région Occitanie | https://www.laregion.fr
+occitanie | actu.fr Occitanie | https://actu.fr/occitanie/ | https://actu.fr/occitanie/rss.xml
+haute-garonne | La Dépêche du Midi: Haute-Garonne | https://www.ladepeche.fr/haute-garonne/ | https://www.ladepeche.fr/haute-garonne/rss.xml https://www.ladepeche.fr/rss/haute-garonne.rss
+haute-garonne | Département de la Haute-Garonne | https://www.haute-garonne.fr
+haute-garonne | Préfecture de la Haute-Garonne | https://www.haute-garonne.gouv.fr
+toulouse | actu.fr Toulouse | https://actu.fr/occitanie/toulouse_31555/ | https://actu.fr/occitanie/toulouse_31555/rss.xml
+toulouse | La Dépêche du Midi: Toulouse | https://www.ladepeche.fr/communes/toulouse,31555.html
+comminges | La Dépêche du Midi: Saint-Gaudens | https://www.ladepeche.fr/communes/saint-gaudens,31483.html
+comminges | Le Petit Journal: Comminges | https://www.lepetitjournal.net
+comminges | La Gazette du Comminges | https://www.gazette-du-comminges.fr
+comminges | actu.fr Saint-Gaudens | https://actu.fr/occitanie/saint-gaudens_31483/ | https://actu.fr/occitanie/saint-gaudens_31483/rss.xml
+saint-beat | La Dépêche du Midi: Saint-Béat-Lez | https://www.ladepeche.fr/communes/saint-beat-lez,31471.html
+saint-beat | Communauté de communes Pyrénées Haut-Garonnaises | https://www.ccphg.fr

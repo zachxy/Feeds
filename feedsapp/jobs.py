@@ -72,6 +72,12 @@ def run_work(conn, budget=50, ask=None, client=None, brief_ask=None):
         added, skipped, left = localnews.run(conn, deadline=min(deadline - 30, time.time() + 25))
         if added or skipped:
             out["local_sources"] = f"{added} added, {skipped} skipped, {left} left"
+    # English titles for new foreign-language local headlines (free
+    # translation service, within its daily limit).
+    from . import translate
+    done = translate.fill_recent(conn, deadline=min(deadline - 60, time.time() + 30))
+    if done:
+        out["translated"] = done
     # Items stored before languages were recorded, a few thousand per run.
     # Items stored before topics were recorded, likewise. Both stop after
     # 40 seconds so fetching always gets most of the run.

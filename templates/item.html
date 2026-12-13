@@ -5,11 +5,17 @@
 {% block body %}
 {% if back %}<p class="ctl"><b><a href="{{ back }}">← keep speed-reading</a></b> <span class="m">(carries on from the next one)</span></p>{% endif %}
 {% if i.category == 'satire' %}<p class="sat">[satire] This is a joke written to look like news. It is not true reporting.</p>{% endif %}
-<h1{% if i.lang and i.lang not in ('en', 'und') %} lang="{{ i.lang }}"{% endif %}>{{ i.title }}</h1>
+{% if tr %}<h1>{{ tr.title }}</h1>
+<p class="m">[machine translation from {{ tr_lang }}] Original title: <span lang="{{ i.lang }}">{{ i.title }}</span> · <a href="/i/{{ i.id }}?tr=off{% if back %}&amp;back={{ back|urlencode }}{% endif %}">show the original</a></p>
+{% else %}<h1{% if i.lang and i.lang not in ('en', 'und') %} lang="{{ i.lang }}"{% endif %}>{{ i.title }}</h1>{% endif %}
 <p class="m">[{{ KINDS[i.kind] }}] {% if i.feed_id %}<a href="/f/{{ i.feed_id }}">{{ i.feed_title or i.source_name }}</a>{% else %}{{ i.source_name }}{% endif %}
 <i>via {{ SOURCES[i.source] }}</i> [<a href="/c/{{ i.category }}">{{ i.category }}</a>] {{ i|when }}{% if i.date_text %} ({{ i.date_text }}){% endif %}</p>
 {% if i.link %}<p><b>Original:</b> <a href="{{ i.link|safe_url }}" rel="noopener nofollow">{{ i.link|truncate(90, True, '…', 0) }}</a></p>{% endif %}
-<div class="art"{% if i.lang and i.lang not in ('en', 'und') %} lang="{{ i.lang }}"{% endif %}>
+{% if tr_offer and not (tr and (tr.blocks or not body)) %}<div class="ctl">{% if tr_msg == 'limit' %}<p class="bad">Today's free translation allowance is used up.{% if tr_google %} <a href="{{ tr_google }}" rel="noopener nofollow">Translate the original page with Google Translate</a> (opens Google's site).{% endif %}</p>
+{% elif tr_msg == 'failed' %}<p class="bad">The translation service didn't answer. Try again later{% if tr_google %}, or <a href="{{ tr_google }}" rel="noopener nofollow">use Google Translate</a> (opens Google's site){% endif %}.</p>
+{% else %}<form class="inl" method="post" action="/i/{{ i.id }}/translate"><input type="hidden" name="csrf" value="{{ csrf_token() }}">{% if back %}<input type="hidden" name="back" value="{{ back }}">{% endif %}<input type="submit" value="translate into English"></form> <span class="m">from {{ tr_lang }}, free machine translation by {{ tr_service }}{% if tr_google %} · or <a href="{{ tr_google }}" rel="noopener nofollow">Google Translate</a> (opens Google's site){% endif %}</span>{% endif %}</div>{% endif %}
+{% if tr and tr_msg == 'partial' %}<p class="m">Only the start of the article was translated (today's free allowance). The rest is left out here; the original has it all.</p>{% endif %}
+<div class="art"{% if i.lang and i.lang not in ('en', 'und') and not (tr and tr.blocks) %} lang="{{ i.lang }}"{% endif %}>
 {% if body %}
 {% for b in body.blocks %}{% if b.t == 'img' %}<p><img src="{{ b.src|safe_img }}" alt="{{ b.alt }}" loading="lazy" decoding="async" referrerpolicy="no-referrer">{% if b.credit %}<br><span class="m"><a href="{{ b.credit|safe_url }}" rel="noopener nofollow">image credit and licence</a></span>{% endif %}</p>
 {% elif b.t == 'h' %}<h2>{{ b.x }}</h2>
@@ -19,7 +25,7 @@
 {% else %}<p>{{ b.x }}</p>
 {% endif %}{% endfor %}
 {% else %}
-{% if i.summary %}<p>{{ i.summary }}</p>{% endif %}
+{% if tr and tr.summary %}<p>{{ tr.summary }}</p>{% elif i.summary %}<p{% if tr_offer %} lang="{{ i.lang }}"{% endif %}>{{ i.summary }}</p>{% endif %}
 <p class="m">{% if lazy == 'licensed' %}This publisher allows its articles to be shown here, but the text couldn't be loaded from its site just now (or the article is too long to show whole); it will be tried again later. Read it at the <a href="{{ i.link|safe_url }}" rel="noopener nofollow">original</a>.
 {% elif lazy %}The text couldn't be loaded from {{ 'Wikipedia' if lazy == 'wikipedia' else 'the Library of Congress' }} just now; it will be tried again later. Read it at the <a href="{{ i.link|safe_url }}" rel="noopener nofollow">original</a>.
 {% elif i.link and i.source in ('feed', 'wayback') %}The full text isn't shown here: the publisher's feed only gives this summary. Read it at the <a href="{{ i.link|safe_url }}" rel="noopener nofollow">original</a>.

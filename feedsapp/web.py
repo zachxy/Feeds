@@ -3,13 +3,14 @@ import logging
 import random
 import re
 import secrets
+from urllib.parse import quote
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
 
 from flask import (Flask, abort, g, redirect, render_template, request, session, url_for)
 
-from . import accounts, areas, briefing, briefquiz, browse, config, db, hdate, lang as langs, llm, quiz, reader, speedread, topics
+from . import accounts, areas, briefing, translate, briefquiz, browse, config, db, hdate, lang as langs, llm, quiz, reader, speedread, topics
 from .items import KINDS, SOURCES
 
 log = logging.getLogger(__name__)
@@ -129,7 +130,8 @@ def create_app(db_path=None):
     # plant a javascript: or data: link. Images must be https.
     app.jinja_env.filters["safe_url"] = safe_url
     app.jinja_env.filters["safe_img"] = lambda u: safe_url(u) if str(u or "").strip().lower().startswith("https://") else ""
-    app.jinja_env.globals["AREA_REGIONS"] = areas.regions()
+    app.jinja_env.globals["AREA_TREE"] = areas.tree()
+    app.jinja_env.globals["TR_SERVICE"] = translate.service_name()
     app.jinja_env.globals.update(NAV=NAV, CATEGORIES=config.CATEGORIES, KINDS=KINDS,
                                  SOURCES=SOURCES, SORTS=browse.SORTS, ZOOMS=[z for z, _ in browse.ZOOMS],
                                  csrf_token=accounts.csrf_token, current_user=accounts.current_user,
@@ -162,7 +164,7 @@ def create_app(db_path=None):
     def csrf():
         session.permanent = True
         if request.method == "POST" and request.endpoint in (
-                "login", "logout", "settings", "views", "range_quiz", "source", "submit", "set_areas"):
+                "login", "logout", "settings", "views", "range_quiz", "source", "submit", "set_areas", "translate_article", "translate_pref"):
             accounts.check_csrf()
 
     @app.after_request
@@ -214,6 +216,8 @@ def create_app(db_path=None):
             ctx.update(zoom=zoom, zoom_rows=rows, zoom_truncated=truncated)
             return render_template(template, **ctx)
         rows, more = b.items(conn(), extra)
+        if my_prefs()["translate"]:
+            rows = translate.apply(conn(), rows)
         if request.args.get("read") == "1":
             return headline_reader(b, heading, rows, more)
         ctx["read_url"] = request.path + b.qs(read=1) if rows else None
@@ -295,21 +299,30 @@ def create_app(db_path=None):
 
     def local_page():
         """Local news for the areas the visitor follows (picked here or in
-        settings), one area (?area=), or everything local (?all=1)."""
-        chosen = my_prefs()["areas"]
-        pick = request.args.get("pick") == "1" or (not chosen and not request.args.get("area")
-                                                    and request.args.get("all") != "1")
-        mine = bool(chosen) and not request.args.get("area") and request.args.get("all") != "1"
-        local = {"chosen": chosen, "pick": pick, "showing_mine": mine,
+        settings; with "wider", also the region and national news around
+        them), one area (?area=), or everything local (?all=1)."""
+        prefs = my_prefs()
+        chosen, wider = prefs["areas"], prefs["wider"]
+        one, everything = request.args.get("area"), request.args.get("all") == "1"
+        pick = request.args.get("pick") == "1" or (not chosen and not one and not everything)
+        mine = bool(chosen) and not one and not everything
+        local = {"chosen": chosen, "wider": wider, "pick": pick, "showing_mine": mine,
                  "chosen_labels": [areas.label(k) for k in chosen],
-                 "links": [(k, areas.label(k)) for k in areas.expand(chosen or ["dfw"])]}
-        extra = [areas.where(chosen)] if mine else []
-        keep = {"all": "1"} if request.args.get("all") == "1" else None
-        return list_page("local", fixed_cat="local", extra=extra, keep=keep, local=local)
+                 "links": [(k, areas.label(k)) for k in areas.expand(chosen, wider)] if chosen
+                 else [(k, l) for k, l, d in areas.tree() if d == 0]}
+        if mine:
+            extra = [areas.where(chosen, wider)]
+        elif everything or not one:
+            extra = [("(i.category = 'local' OR i.feed_id IN (SELECT id FROM feeds WHERE areas <> ''))", [])]
+        else:
+            extra = []          # ?area= is applied by the list's own area filter
+        keep = {"all": "1"} if everything else None
+        return list_page("local", extra=extra, keep=keep, local=local)
 
     @app.route("/areas", methods=["POST"])
     def set_areas():
-        accounts.set_areas(conn(), accounts.current_user(), request.form.getlist("area"))
+        accounts.set_areas(conn(), accounts.current_user(), request.form.getlist("area"),
+                           wider=request.form.get("wider") == "1")
         nxt = safe_url(request.form.get("next", ""))
         return redirect(nxt if nxt.startswith("/") else "/c/local")
 
@@ -350,7 +363,7 @@ def create_app(db_path=None):
             parts.append("i.category IN (%s)" % ",".join("?" * len(prefs["cats"])))
             params += prefs["cats"]
         if prefs["areas"]:
-            s, p = areas.where(prefs["areas"])
+            s, p = areas.where(prefs["areas"], prefs["wider"])
             parts.append(s)
             params += p
         return list_page("my feed", extra=[("(" + " OR ".join(parts) + ")", params)],
@@ -398,10 +411,39 @@ def create_app(db_path=None):
                                " WHERE i.sort_key > ? OR (i.sort_key = ? AND i.id > ?)"
                                " ORDER BY i.sort_key, i.id LIMIT 5",
                                (i["sort_key"], i["sort_key"], i["id"])).fetchall()
-        return render_template("item.html", i=i, body=body, credit=credit, licence=licence,
+        # Translation: shown when asked for (?tr=en) or when the visitor
+        # turned translations on, if one is stored; made by POST /i/<id>/translate.
+        tr, tr_offer = None, translate.foreign(i["lang"])
+        if tr_offer and (request.args.get("tr") == "en" or my_prefs()["translate"]) and request.args.get("tr") != "off":
+            stored = translate.get(conn(), [i["id"]]).get(i["id"])
+            tr = translate.as_dict(stored) if stored else None
+        shown_body = dict(body, blocks=tr["blocks"]) if tr and tr["blocks"] and body else body
+        return render_template("item.html", i=i, body=shown_body, credit=credit, licence=licence,
+                               tr=tr, tr_offer=tr_offer, tr_wanted=request.args.get("tr") == "en",
+                               tr_lang=langs.name(i["lang"]) if tr_offer else "",
+                               tr_service=translate.service_name(), tr_google=translate.google_link(i["link"]) if safe_url(i["link"]) else "",
+                               tr_msg=request.args.get("trmsg", ""),
                                back=reader_back(request.args.get("back", "")),
                                lazy=reader.lazy_kind(i),
                                nearby=list(reversed(before)) + [None] + list(after))
+
+    @app.route("/i/<int:item_id>/translate", methods=["POST"])
+    def translate_article(item_id):
+        i = conn().execute("SELECT * FROM items WHERE id = ?", (item_id,)).fetchone()
+        if not i:
+            abort(404)
+        body = reader.get(conn(), i, reader_client(), publisher_client=publisher_client())
+        got, why = translate.translate_item(conn(), i, body["blocks"] if body else [])
+        msg = {"limit": "limit", "failed": "failed", "partial": "partial"}.get(why, "")
+        back = reader_back(request.form.get("back", ""))
+        return redirect(f"/i/{item_id}?tr=en" + (f"&trmsg={msg}" if msg else "")
+                        + (f"&back={quote(back, safe='')}" if back else ""))
+
+    @app.route("/prefs/translate", methods=["POST"])
+    def translate_pref():
+        accounts.set_translate(conn(), accounts.current_user(), request.form.get("on") == "1")
+        nxt = safe_url(request.form.get("next", ""))
+        return redirect(nxt if nxt.startswith("/") else "/settings#translate")
 
     # ------------------------------------------------------------ feeds
 

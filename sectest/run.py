@@ -165,7 +165,8 @@ def check_csrf(app, base, fid):
     posts = sorted({(r.endpoint, r.rule) for r in app.url_map.iter_rules() if "POST" in r.methods})
     sample = {"/source/<int:feed_id>": f"/source/{fid}", "/quiz/r/<int:qid>": "/quiz/r/1",
               "/quiz/<quiz_date>": "/quiz/2001-01-01", "/quiz/briefing/<brief_date>": "/quiz/briefing/2001-01-01",
-              "/quiz/history/<quiz_date>": "/quiz/history/2001-01-01"}
+              "/quiz/history/<quiz_date>": "/quiz/history/2001-01-01",
+              "/i/<int:item_id>/translate": "/i/1/translate"}
     for endpoint, rule in posts:
         if endpoint in READ_ONLY_POSTS:
             continue

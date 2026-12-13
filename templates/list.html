@@ -11,9 +11,9 @@
 {% if intro %}<p class="m">{{ intro }}</p>{% endif %}
 {% if local %}{% from "_areas.html" import areas_form %}
 {% if local.pick %}<h2>Which areas do you want local news for?</h2>
-{{ areas_form(local.chosen, request.path, 'show local news') }}
+{{ areas_form(local.chosen, local.wider, request.path, 'show local news') }}
 <p class="m">Or <a href="{{ request.path }}?all=1">show all local news</a>. You can change this any time in <a href="/settings#areas">settings</a>.</p>
-{% else %}<p class="ctl">{% if local.showing_mine %}your areas: <b>{{ local.chosen_labels|join(', ') }}</b> · {% endif %}{% for k, l in local.links %}<a href="/c/local?area={{ k }}">{{ l }}</a> · {% endfor %}<a href="/c/local?all=1">all local news</a> · <a href="/c/local?pick=1">change your areas</a></p>{% endif %}
+{% else %}<p class="ctl">{% if local.showing_mine %}your areas: <b>{{ local.chosen_labels|join(', ') }}</b>{% if local.wider %} and the areas around them{% endif %} · {% endif %}{% for k, l in local.links %}<a href="/c/local?area={{ k }}">{{ l }}</a> · {% endfor %}<a href="/c/local?all=1">all local news</a> · <a href="/c/local?pick=1">change your areas</a></p>{% endif %}
 {% endif %}
 {% include "_browse.html" %}
 {% include "_results.html" %}

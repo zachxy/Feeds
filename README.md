@@ -753,3 +753,38 @@ Frisco.
 
 To add a place, add a row to `AREAS` in `feedsapp/areas.py` and its sources to
 the list file.
+
+### France: Saint-Béat-Lez and the areas around it
+
+Areas form a tree: France (national news) → Occitanie → Haute-Garonne (31)
+→ Comminges → Saint-Béat-Lez (31440), and Toulouse. With **"also show news
+from the wider areas around them"** ticked (the default), following only
+Saint-Béat-Lez also brings Comminges, Haute-Garonne, Occitanie and national
+French news, but not every other town. The same works for Dallas–Fort Worth:
+following Southlake also brings the region-wide outlets. French national
+outlets already imported from the country lists are tagged "France" too.
+
+## Translation (optional, no AI)
+
+Foreign-language headlines and articles can be shown in English through a
+free machine-translation service, chosen by environment variable:
+
+| Service | Set | Free allowance |
+|---|---|---|
+| LibreTranslate (recommended) | `LIBRETRANSLATE_URL` (and `LIBRETRANSLATE_API_KEY` if your server needs one) | unlimited on your own server |
+| DeepL API Free | `DEEPL_API_KEY` | 500,000 characters a month |
+| MyMemory (used when neither is set) | nothing | about 5,000 characters a day |
+
+`deploy/libretranslate/` has a ready-made setup for a free Hugging Face
+Space. `TRANSLATE_DAILY_CHARS` overrides the daily character budget.
+
+- **Settings → translation:** "show English translations" turns English
+  headlines on in every list and the speed reader, marked "[translated from
+  fr]" with the original on hover, and opens articles in English.
+- **Automatic:** each scheduled run translates the titles of new
+  foreign-language headlines from local-area sources, within the budget.
+- **On request:** foreign-language article pages have a "translate into
+  English" button (title, summary and as much of the stored text as the
+  day's budget allows), kept for everyone and labelled as a machine
+  translation with a link back to the original. When the budget is used up
+  the page offers Google Translate instead (that opens Google's site).
