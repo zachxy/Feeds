@@ -3,6 +3,7 @@
 {% block title %}{{ i.title }} - feeds{% endblock %}
 {% block head %}{% if licence %}<link rel="canonical" href="{{ i.link|safe_url }}">{% endif %}{% endblock %}
 {% block body %}
+{% if back %}<p class="ctl"><b><a href="{{ back }}">← keep speed-reading</a></b> <span class="m">(carries on from the next one)</span></p>{% endif %}
 {% if i.category == 'satire' %}<p class="sat">[satire] This is a joke written to look like news. It is not true reporting.</p>{% endif %}
 <h1{% if i.lang and i.lang not in ('en', 'und') %} lang="{{ i.lang }}"{% endif %}>{{ i.title }}</h1>
 <p class="m">[{{ KINDS[i.kind] }}] {% if i.feed_id %}<a href="/f/{{ i.feed_id }}">{{ i.feed_title or i.source_name }}</a>{% else %}{{ i.source_name }}{% endif %}
@@ -31,4 +32,5 @@
 <ol class="near">{% for n in nearby %}{% if n is none %}<li><b>{{ i.title }}</b> <span class="m">(this item)</span></li>
 {% else %}{{ item_line(n) }}
 {% endif %}{% endfor %}</ol>
+{% if back %}<p class="ctl"><b><a href="{{ back }}">← keep speed-reading</a></b></p>{% endif %}
 {% endblock %}

@@ -635,6 +635,29 @@ is the one page that runs JavaScript, because nothing else can time words; its
 inline script is allowed by a per-request nonce, and without JavaScript the page
 links to the normal briefing.
 
+
+### Speed reading any list of headlines
+
+Every list page (home, categories, a feed, my feed, on this day, search
+results, any date range or sort) has a **speed-read these headlines** link.
+It opens the same list with `read=1` added, so every filter carries over, and
+reads the page's 100 headlines one after another with the same controls,
+skipping by headline instead of by story. Sections group the headlines by
+time ("last hour", "1960s", "5th century BCE"), or in blocks of 20 for random
+and best-match order.
+
+- **Stop and read:** the "stop and read article" button (or `o`) pauses and
+  opens the headline's article page in Feeds. That page shows
+  **← keep speed-reading**, which goes back and carries on, playing, from the
+  next headline (`at=` and `play=1` in the address). The browser's back
+  button also returns to the headline you stopped on, paused.
+- **Paging:** at the end of the 100, a playing reader moves on to the next 100
+  by itself.
+- **Satire:** satire headlines are read with "[satire]" as their first word
+  and show the red [satire] tag while on screen.
+
+The keep-reading link only ever points at a speed-reader page on this site.
+
 ## UI/UX checks (uitest/)
 
 `python uitest/run.py` builds a demo database (every category and item kind,

@@ -1,37 +1,45 @@
 {% extends "base.html" %}
-{% block title %}speed-read {{ day }} - feeds{% endblock %}
+{% block title %}{{ page_title }} - feeds{% endblock %}
 {% block head %}<style>
 #rv { font-size: 34px; line-height: 1.2; margin: 18px 0 6px; padding: 18px 0; border-top: 1px solid #999; border-bottom: 1px solid #999; white-space: nowrap; overflow: hidden; }
 #rv span { display: inline-block; } #rl { width: 38%; text-align: right; } #rp { color: #c00; }
 #rg { width: 100%; } main ol li { margin: 10px 0; }
 #rc input, #rc select { margin: 4px 2px 4px 0; min-width: 44px; }
+#rm { min-height: 1.3em; margin: 0; }
 </style>{% endblock %}
 {% block body %}
 <h1>speed-read: {{ title }}</h1>
-<p class="m">One word at a time, so your eyes stay still: read the red letter. {{ words }} words, about {{ ((words / 300) + 0.5)|int or 1 }} minute{{ 's' if (words / 300) >= 1.5 }} at 300 words a minute. <a href="/today/{{ day }}">read it normally</a></p>
-<noscript><p><b>The speed reader needs JavaScript.</b> <a href="/today/{{ day }}">Read the briefing normally.</a></p></noscript>
+<p class="m">One word at a time, so your eyes stay still: read the red letter. {{ words }} words, about {{ ((words / 300) + 0.5)|int or 1 }} minute{{ 's' if (words / 300) >= 1.5 }} at 300 words a minute. <a href="{{ back_url }}">read it normally</a></p>
+<noscript><p><b>The speed reader needs JavaScript.</b> <a href="{{ back_url }}">Read it normally.</a></p></noscript>
+{% if not segments %}<p>Nothing to read on this page. <a href="{{ back_url }}">Back to the list.</a></p>{% else %}
 {% set ns = namespace(start=0, prev=none, secs=[]) %}{% for s in segments %}{% if s.section != ns.prev %}{% set ns.secs = ns.secs + [(s.section, loop.index0)] %}{% set ns.prev = s.section %}{% endif %}{% endfor %}
 <p class="ctl" id="secs">sections: {% for name, at in ns.secs %}<a href="#" data-story="{{ at }}" data-sec="{{ name }}">{{ name }}</a>{{ ' | ' if not loop.last }}{% endfor %}</p>
-<p id="rs" class="m" aria-live="polite">{{ segments[0].section }}: {{ segments[0].title }}</p>
+<p id="rs" class="m" aria-live="polite">{{ segments[start].section }}: {{ segments[start].title }}</p>
+<p id="rm" class="m">{% if segments[start].satire %}<span class="sat">[satire]</span> {% endif %}{{ segments[start].meta }}</p>
 <div id="rv" role="img" aria-label="speed-reading display"><span id="rl"></span><span id="rp">▶</span><span id="rr"></span></div>
 <progress id="rg" max="{{ words }}" value="0" aria-label="progress">0</progress>
 <form id="rc">
 <input type="button" id="bplay" value="play">
 <input type="button" id="bps" value="◀ sentence" aria-label="back one sentence"><input type="button" id="bns" value="sentence ▶" aria-label="forward one sentence">
-<input type="button" id="bpt" value="◀◀ story" aria-label="previous story"><input type="button" id="bnt" value="story ▶▶" aria-label="next story">
+<input type="button" id="bpt" value="◀◀ {{ unit }}" aria-label="previous {{ unit }}"><input type="button" id="bnt" value="{{ unit }} ▶▶" aria-label="next {{ unit }}">
 <input type="button" id="bpx" value="◀◀◀ section" aria-label="previous section"><input type="button" id="bnx" value="section ▶▶▶" aria-label="next section">
+<input type="button" id="bart" value="stop and read article" aria-label="stop and open this {{ unit }}'s article">
 <label>speed <select id="wpm">{% for w in SPEEDS %}<option value="{{ w }}"{% if w == 300 %} selected{% endif %}>{{ w }} words/min</option>{% endfor %}</select></label>
 </form>
-<p class="m">Keys: space play/pause · ← → sentence · [ ] story · { } section · ↑ ↓ speed. Tap the word to play or pause; tap a section or story to start there.</p>
-<h2>stories</h2>
+<p id="rn" class="m" aria-live="polite"></p>
+<p class="m">Keys: space play/pause · ← → sentence · [ ] {{ unit }} · { } section · ↑ ↓ speed · o open the article (the reader carries on from the next {{ unit }} when you come back). Tap the word to play or pause; tap a section or {{ unit }} to start there.</p>
+<h2>{{ unit }}s</h2>
 {% for name, at in ns.secs %}<h3>{{ name }}</h3>
-<ol start="{{ at + 1 }}">{% for s in segments %}{% if s.section == name and loop.index0 >= at %}<li><a href="#" data-story="{{ loop.index0 }}">{{ s.title }}</a></li>{% endif %}{% endfor %}</ol>
+<ol start="{{ at + 1 }}">{% for s in segments %}{% if s.section == name and loop.index0 >= at %}<li><a href="#" data-story="{{ loop.index0 }}">{{ s.title }}</a>{% if s.satire %} <span class="sat">[satire]</span>{% endif %}{% if s.meta %} <span class="m">{{ s.meta }}</span>{% endif %}{% if s.link %} <span class="m">· <a href="{{ s.link }}?back={{ (reader_url ~ ('&' if '?' in reader_url else '?') ~ 'at=' ~ (loop.index0 + 1))|urlencode }}">article</a></span>{% endif %}</li>{% endif %}{% endfor %}</ol>
 {% endfor %}
+{% if next_url %}<p><a href="{{ next_url }}">{{ next_label }} →</a></p>{% endif %}
 <script type="application/json" id="rd">{{ segments|tojson }}</script>
 <script nonce="{{ nonce }}">
 (function () {
   var segs = JSON.parse(document.getElementById('rd').textContent);
   var SPEEDS = {{ SPEEDS|tojson }};
+  var NEXT = {{ next_url|tojson }}, NEXT_LABEL = {{ next_label|tojson }}, READER = {{ reader_url|tojson }};
+  var START = {{ start|tojson }}, AUTOPLAY = {{ autoplay|tojson }};
   var words = [], storyStart = [];
   segs.forEach(function (s, si) {
     storyStart.push(words.length);
@@ -51,9 +59,13 @@
     $('rl').textContent = w.slice(0, p); $('rp').textContent = w.charAt(p) || ' '; $('rr').textContent = w.slice(p + 1);
     $('rg').value = i; $('rg').textContent = Math.round(100 * i / words.length) + '%';
     var s = words[i] ? segs[words[i].s] : null;
-    var label = s ? s.section + ': ' + s.title + ' (story ' + (words[i].s + 1) + ' of ' + segs.length + ')' : 'The end.';
+    var label = s ? s.section + ': ' + s.title + ' ({{ unit }} ' + (words[i].s + 1) + ' of ' + segs.length + ')' : 'The end.';
     if ($('rs').textContent !== label) {
       $('rs').textContent = label;
+      var rm = $('rm'); rm.textContent = '';
+      if (s && s.satire) { var t = document.createElement('span'); t.className = 'sat'; t.textContent = '[satire]'; rm.appendChild(t); rm.appendChild(document.createTextNode(' ')); }
+      if (s) rm.appendChild(document.createTextNode(s.meta || ''));
+      $('bart').disabled = !(s && s.link);
       document.querySelectorAll('[data-sec]').forEach(function (a) {
         a.style.fontWeight = s && a.dataset.sec === s.section ? 'bold' : '';
         if (s && a.dataset.sec === s.section) a.setAttribute('aria-current', 'true'); else a.removeAttribute('aria-current');
@@ -67,14 +79,33 @@
     if (next && words[next] && words[next].s !== words[next - 1].s) d += Math.max(250, Math.min(900, 180000 / wpm));
     return d;
   }
+  var playing = false;
   function tick() {
-    if (i >= words.length) { stop(); i = words.length; show(); return; }
+    if (i >= words.length) {
+      var was = playing; stop(); i = words.length; show();
+      if (NEXT) {
+        $('rn').textContent = was ? 'Carrying on with the ' + NEXT_LABEL + '…' : '';
+        if (was) setTimeout(function () { location.href = NEXT; }, 1200);
+      }
+      return;
+    }
     show();
     var w = words[i].w; i += 1;
     timer = setTimeout(tick, delay(w, i));
   }
-  function play() { if (timer) return; if (i >= words.length) i = 0; $('bplay').value = 'pause'; tick(); }
-  function stop() { clearTimeout(timer); timer = null; $('bplay').value = 'play'; }
+  function play() { if (timer) return; if (i >= words.length) i = 0; playing = true; $('bplay').value = 'pause'; tick(); }
+  function stop() { clearTimeout(timer); timer = null; playing = false; $('bplay').value = 'play'; }
+  function current() { return words[Math.min(Math.max(0, i - (timer ? 1 : 0)), words.length - 1)].s; }
+  function withAt(u, n) { return u + (u.indexOf('?') < 0 ? '?' : '&') + 'at=' + n; }
+  function openArticle() {
+    var n = current(), s = segs[n];
+    if (!s || !s.link) return;
+    stop();
+    // Back (the browser's or the article page's link) resumes here: this
+    // headline if you use the back button, the next one from the link.
+    try { history.replaceState(null, '', withAt(READER, n)); } catch (e) {}
+    location.href = s.link + '?back=' + encodeURIComponent(withAt(READER, n + 1) + '&play=1');
+  }
   function toggle() { if (timer) { stop(); i = Math.max(0, i - 1); show(); } else play(); }
   function jump(to) { var on = !!timer; stop(); i = Math.max(0, Math.min(words.length - 1, to)); show(); if (on) play(); }
   function sentenceStart(from) {
@@ -97,6 +128,7 @@
   $('bplay').onclick = toggle; $('rv').onclick = toggle;
   $('bps').onclick = prevSentence; $('bns').onclick = nextSentence;
   $('bpt').onclick = function () { story(-1); }; $('bnt').onclick = function () { story(1); };
+  $('bart').onclick = openArticle;
   $('bpx').onclick = function () { section(-1); }; $('bnx').onclick = function () { section(1); };
   $('wpm').onchange = function () { speed(+this.value); };
   document.querySelectorAll('[data-story]').forEach(function (a) {
@@ -110,13 +142,21 @@
     else if (e.key === 'ArrowRight') nextSentence();
     else if (e.key === '[') story(-1);
     else if (e.key === ']') story(1);
+    else if (e.key === 'o' || e.key === 'O') openArticle();
     else if (e.key === '{') section(-1);
     else if (e.key === '}') section(1);
     else if (e.key === 'ArrowUp') { e.preventDefault(); speed(opts[Math.min(opts.length - 1, at + 1)] || 300); }
     else if (e.key === 'ArrowDown') { e.preventDefault(); speed(opts[Math.max(0, at - 1)] || 300); }
   });
   document.addEventListener('visibilitychange', function () { if (document.hidden) stop(); });
-  $('rl').textContent = ''; $('rp').textContent = 'press play'; $('rr').textContent = '';
+  if (START > 0 && START < segs.length) i = storyStart[START];
+  show();
+  if (AUTOPLAY) play();
+  else { $('rl').textContent = ''; $('rp').textContent = 'press play'; $('rr').textContent = ''; }
+  // Coming back with the browser's back button restores this page from
+  // cache, paused where it was.
+  window.addEventListener('pageshow', function (e) { if (e.persisted) stop(); });
 })();
 </script>
+{% endif %}
 {% endblock %}

@@ -145,7 +145,9 @@ def reading_segments(content):
             if st.get("say"):
                 parts.append(f"If it comes up: {st['say']}")
             text = " ".join(p.strip() for p in parts if p.strip())
-            out.append({"section": sec["heading"], "title": st["title"], "text": text})
+            srcs = st.get("sources") or []
+            out.append({"section": sec["heading"], "title": st["title"], "text": text,
+                        "link": f"/i/{srcs[0]}" if srcs else "", "meta": "", "satire": False})
     return out
 
 

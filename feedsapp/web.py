@@ -9,7 +9,7 @@ from datetime import date, datetime, timezone
 
 from flask import (Flask, abort, g, redirect, render_template, request, session, url_for)
 
-from . import accounts, briefing, briefquiz, browse, config, db, hdate, lang as langs, llm, quiz, reader, topics
+from . import accounts, briefing, briefquiz, browse, config, db, hdate, lang as langs, llm, quiz, reader, speedread, topics
 from .items import KINDS, SOURCES
 
 log = logging.getLogger(__name__)
@@ -39,6 +39,23 @@ def hide_server_version():
     from werkzeug.serving import WSGIRequestHandler
     WSGIRequestHandler.server_version = "feeds"
     WSGIRequestHandler.sys_version = ""
+
+
+def reader_back(u):
+    """A 'keep speed-reading' link from an article page: only a speed-reader
+    page on this site (…/read, or a list with read=1)."""
+    u = safe_url(u)
+    if not u.startswith("/") or len(u) > 2000:
+        return ""
+    path, _, query = u.partition("?")
+    return u if path.endswith("/read") or "read=1" in query.split("&") else ""
+
+
+def int_arg(name, default=0, lo=0, hi=100000):
+    try:
+        return max(lo, min(hi, int(request.args.get(name, default))))
+    except (TypeError, ValueError):
+        return default
 
 
 def time_ago(ts, now=None):
@@ -196,6 +213,9 @@ def create_app(db_path=None):
             ctx.update(zoom=zoom, zoom_rows=rows, zoom_truncated=truncated)
             return render_template(template, **ctx)
         rows, more = b.items(conn(), extra)
+        if request.args.get("read") == "1":
+            return headline_reader(b, heading, rows, more)
+        ctx["read_url"] = request.path + b.qs(read=1) if rows else None
         total = len(rows) if not more and b.page == 1 else b.count(conn(), extra)
         ctx.update(items=browse.with_gaps(rows, b.sort), more=more, total=total)
         if not rows and b.page == 1:
@@ -203,6 +223,21 @@ def create_app(db_path=None):
             ctx["nearest"] = [(label, r, b.qs(**dict(zip(("from", "to"), browse.period_link_for(r)), page=None)))
                               for label, r in (("earlier", before), ("later", after)) if r]
         return render_template(template, **ctx)
+
+    def headline_reader(b, heading, rows, more):
+        """This page of the list in the speed reader, one headline after another."""
+        g.nonce = secrets.token_urlsafe(16)
+        first = (b.page - 1) * browse.PER_PAGE + 1
+        segments = speedread.headline_segments(rows, b.sort, when, KINDS, first)
+        reader_url = request.path + b.qs(read=1)
+        nxt = request.path + b.qs(read=1, page=b.page + 1, play=1) if more else ""
+        words = sum(len(s["text"].split()) for s in segments)
+        label = f"{heading}, headlines {first}–{first + len(rows) - 1}" if rows else heading
+        return render_template("read.html", segments=segments, words=words, SPEEDS=READ_SPEEDS, nonce=g.nonce,
+                               title=label, unit="headline", back_url=request.path + b.qs(),
+                               reader_url=reader_url, next_url=nxt, next_label=f"next {browse.PER_PAGE} headlines",
+                               start=int_arg("at", 0, 0, max(0, len(segments) - 1)),
+                               autoplay=request.args.get("play") == "1", page_title=f"speed-read {heading}")
 
     def facet_options(b, extra):
         """Menu choices with counts under the current filters. A choice with
@@ -337,6 +372,7 @@ def create_app(db_path=None):
                                " ORDER BY i.sort_key, i.id LIMIT 5",
                                (i["sort_key"], i["sort_key"], i["id"])).fetchall()
         return render_template("item.html", i=i, body=body, credit=credit, licence=licence,
+                               back=reader_back(request.args.get("back", "")),
                                lazy=reader.lazy_kind(i),
                                nearby=list(reversed(before)) + [None] + list(after))
 
@@ -445,8 +481,12 @@ def create_app(db_path=None):
         g.nonce = secrets.token_urlsafe(16)
         segments = briefing.reading_segments(content)
         words = sum(len(s["text"].split()) for s in segments)
-        return render_template("read.html", day=day, segments=segments, words=words, SPEEDS=READ_SPEEDS,
-                               nonce=g.nonce, title=content.get("title") or f"briefing for {day}")
+        return render_template("read.html", segments=segments, words=words, SPEEDS=READ_SPEEDS,
+                               nonce=g.nonce, title=content.get("title") or f"briefing for {day}",
+                               unit="story", back_url=f"/today/{day}", reader_url=f"/today/{day}/read",
+                               next_url="", next_label="", page_title=f"speed-read {day}",
+                               start=int_arg("at", 0, 0, max(0, len(segments) - 1)),
+                               autoplay=request.args.get("play") == "1")
 
     @app.route("/quiz/<quiz_date>", methods=["GET", "POST"])
     def quiz_day(quiz_date):

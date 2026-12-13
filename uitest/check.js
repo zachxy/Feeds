@@ -50,6 +50,8 @@ const PAGES = [
   ['quiz', '/quiz'],
   ['briefing', '/today'],
   ['speed reader', '/today/read'],
+  ['headline reader', '/?read=1'],
+  ['headline reader, history', '/?read=1&to=all+time&sort=old'],
   ['briefing quiz', '/quiz/briefing'],
   ['history quiz', '/quiz/history'],
   ['range quiz', '/quiz/range'],
@@ -167,7 +169,7 @@ async function checkPage(browser, vpName, name, url, expectStatus = 200) {
   record(name, vpName, 'no outside requests', external.length === 0, external.join(' '));
   const d = await inPage(page);
   record(name, vpName, 'no sideways scroll', d.overflowX <= 0, `${d.overflowX}px too wide`);
-  record(name, vpName, name === 'speed reader' ? 'only the reader script' : 'no JavaScript', name === 'speed reader' ? d.scripts === 2 : d.scripts === 0, `${d.scripts} script tags`);
+  record(name, vpName, /reader$|reader, /.test(name) && name !== 'reader' ? 'only the reader script' : 'no JavaScript', /reader$|reader, /.test(name) && name !== 'reader' ? d.scripts === 2 : d.scripts === 0, `${d.scripts} script tags`);
   record(name, vpName, 'no images (outside articles)', d.images.length === 0 || name === 'reader', d.images.join(' '));
   const cssLines = d.styles.join('\n').split('\n').filter((l) => l.trim()).length;
   record(name, vpName, 'CSS under 50 lines', cssLines <= LIMITS.cssLines && d.extCss === 0, `${cssLines} lines, ${d.extCss} external sheets`);
@@ -267,6 +269,30 @@ async function flows(browser) {
   await page.click('#bplay');
   record(f, 'phone', 'speed reader jumps to a section and plays at 3000 wpm', /^Need to know/.test(await page.innerText('#rs')) && (await page.$eval('#rg', (e) => e.value)) > 3, await page.innerText('#rs'));
   await page.screenshot({ path: path.join(OUT, 'flow-speed-reader.png'), fullPage: true });
+  // Headline reader: play the list, stop on a headline, read its article,
+  // come back and carry on from the next headline.
+  await page.goto(BASE + '/');
+  await page.click('text=speed-read these headlines');
+  record(f, 'phone', 'list links to the headline reader', /read=1/.test(page.url()), page.url());
+  await page.selectOption('#wpm', '1500');
+  await page.click('#bnt'); await page.click('#bnt');
+  const h3 = await page.innerText('#rs');
+  record(f, 'phone', 'headline reader skips headlines', /headline 3 of/.test(h3), h3);
+  await page.click('#bart');
+  await page.waitForLoadState('load');
+  record(f, 'phone', 'stop opens the article in the app', /\/i\/\d+\?back=/.test(page.url()), page.url());
+  await page.click('text=← keep speed-reading');
+  await page.waitForTimeout(700);
+  const h4 = await page.innerText('#rs');
+  record(f, 'phone', 'coming back carries on from the next headline, playing', /headline 4 of|headline 5 of/.test(h4) && (await page.$eval('#bplay', (e) => e.value)) === 'pause', `${h4} / ${await page.$eval('#bplay', (e) => e.value)}`);
+  await page.click('#bplay');
+  // (A fresh session: an earlier flow hid the satire source in this one.)
+  const fresh = await browser.newPage();
+  await fresh.goto(BASE + '/c/satire?read=1');
+  const rm = await fresh.innerText('#rm', { timeout: 5000 }).catch(() => '(no reader)');
+  record(f, 'phone', 'satire stays labelled while speed-reading', rm.includes('[satire]'), rm);
+  await fresh.close();
+  await page.screenshot({ path: path.join(OUT, 'flow-headline-reader.png'), fullPage: true });
   // Log in with the demo account.
   await page.goto(BASE + '/login');
   const forms = await page.$$('form');

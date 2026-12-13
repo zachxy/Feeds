@@ -251,3 +251,31 @@ def test_briefing_quiz_with_ai_and_after_billing_error(conn):
         raise LLMError("API error 400: Your credit balance is too low")
     status = briefquiz.make(conn, "2026-12-14", ask=broke)
     assert status.startswith("ready (fill in the blank")
+
+
+def test_headline_speed_reader(db_path, conn):
+    import re as _re
+    from feedsapp import items as _items, speedread
+    from feedsapp.web import create_app, reader_back
+    now = int(__import__("time").time())
+    fid, _ = __import__("feedsapp.db", fromlist=["x"]).upsert_feed(conn, "https://s.example/f", title="Spoof", category="satire")
+    for n in range(3):
+        _items.add_headline_at(conn, ts=now - 60 * n, source="feed", category="satire" if n == 1 else "news",
+                               title=["Rates held steady again", "Area man buys moon", "Harbour bridge reopens early"][n], link=f"https://x.example/{n}", feed_id=fid if n == 1 else None,
+                               source_name="Wire")
+    conn.commit()
+    c = create_app(db_path).test_client()
+    home = c.get("/").get_data(as_text=True)
+    assert 'href="/?read=1">speed-read these headlines' in home
+    r = c.get("/?read=1&at=1")
+    page = r.get_data(as_text=True)
+    assert r.status_code == 200 and "nonce-" in r.headers["Content-Security-Policy"]
+    assert "Harbour bridge reopens early" in page and "[satire]" in page and "headline 2 of 3" not in page
+    assert "[satire] Area man buys moon" in page
+    link = _re.search(r'href="(/i/\d+\?back=[^"]+)"', page).group(1).replace("&amp;", "&")
+    art = c.get(link).get_data(as_text=True)
+    assert "keep speed-reading" in art
+    assert reader_back("/?read=1&at=3") and reader_back("/today/read?at=2")
+    assert not reader_back("//evil.example/read") and not reader_back("/about") and not reader_back("javascript:x/read")
+    assert speedread.section_for({"published_at": None, "precision": "year", "year": -499}, now) == "5th century BCE"
+    assert speedread.section_for({"published_at": None, "precision": "year", "year": 1215}, now) == "13th century"

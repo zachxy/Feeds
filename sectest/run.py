@@ -104,7 +104,8 @@ def pages(info, fid, hid):
     return ["/", "/?q=hostile", "/c/news", f"/f/{fid}", f"/i/{hid}", "/feeds", "/quiz/2001-01-01",
             "/today/2001-01-01", "/today/2001-01-01/read", "/quiz", "/settings", "/settings?q=hostile",
             "/my", "/onthisday", "/status", "/about", "/login", "/submit", f"/source/{fid}?action=hide",
-            "/?to=all+time&sort=old", "/?zoom=decades&to=all+time"]
+            "/?to=all+time&sort=old", "/?zoom=decades&to=all+time",
+            "/?read=1", "/?read=1&to=all+time&sort=old", f"/i/{hid}?back=/?read=1%26at=2"]
 
 
 def session_with_csrf(base, path="/login"):
@@ -196,10 +197,10 @@ def check_xss(base, urls):
         check(g, f"no javascript: or data: links in {u}", not bad, bad[:3])
         check(g, f"no template evaluation in {u}", f"49{MARK}" not in html, "{{7*7}} was evaluated")
     params = ["q", "from", "to", "src", "sort", "seed", "cat", "type", "lang", "topic", "page", "zoom", "next",
-              "action", "in"]
+              "action", "in", "back", "at", "read"]
     for p in params:
         for pay in PAYLOADS:
-            for path in ("/", "/settings", "/source/1"):
+            for path in ("/", "/settings", "/source/1", "/i/1", "/today/read"):
                 r = requests.get(base + path, params={p: pay})
                 hit = raw.search(r.text)
                 check(g, f"reflected {p} on {path} escaped", not hit, hit and r.text[hit.start() - 60:hit.end() + 20])
