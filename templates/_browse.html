@@ -1,17 +1,24 @@
-<form class="ctl" method="get" action="{{ request.path }}">
+<form class="ctl" method="get" action="{{ request.path }}" role="search">
 {% for k, v in b.keep.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-<label>from <input type="text" name="from" value="{{ b.args['from'] }}" placeholder="1865, 500 bce"></label>
-<label>to <input type="text" name="to" value="{{ b.args['to'] }}" placeholder="today"></label>
-<select name="sort" aria-label="sort order">{% for k, label in SORTS %}<option value="{{ k }}"{% if b.sort == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-{% if b.sort == 'random' %}<input type="hidden" name="seed" value="{{ b.seed }}">{% endif %}
-{% if not b.fixed_cat %}<select name="cat" aria-label="category"><option value="">all categories</option>{% for c in CATEGORIES %}<option{% if b.cat == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>{% endif %}
-<select name="topic" aria-label="topic"><option value="">all topics</option>{% for k, tl, n in topic_counts or [] %}<option value="{{ k }}"{% if b.topic == k %} selected{% endif %}>{{ tl }} ({{ '{:,}'.format(n) }})</option>{% endfor %}</select>
-<select name="type" aria-label="type"><option value="">all types</option>{% for k, label in KINDS.items() %}<option value="{{ k }}"{% if b.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-<select name="lang" aria-label="language"><option value="">all languages</option>{% for code, lname, n in languages or [] %}<option value="{{ code }}"{% if b.lang == code %} selected{% endif %}>{{ lname }} ({{ '{:,}'.format(n) }})</option>{% endfor %}{% if b.lang and b.lang not in (languages or [])|map(attribute=0)|list %}<option value="{{ b.lang }}" selected>{{ b.lang }}</option>{% endif %}</select>
+{% if b.cat and not b.fixed_cat %}<input type="hidden" name="cat" value="{{ b.cat }}">{% endif %}
+{% if b.topic %}<input type="hidden" name="topic" value="{{ b.topic }}">{% endif %}
+<label>search <input type="search" name="q" value="{{ b.args['q'] }}" placeholder='rail strike, "exact words", -not' size="28"></label>
+<span class="nw"><label>from <input type="text" name="from" value="{{ b.args['from'] }}" placeholder="1865, 500 bce" size="10"></label>
+<label>to <input type="text" name="to" value="{{ b.args['to'] }}" placeholder="today" size="10"></label></span>
 <input type="submit" value="go">
+<details{% if b.more_open() %} open{% endif %}><summary>more filters</summary>
+<label>sort <select name="sort">{% for k, label in SORTS if k != 'best' or b.q %}<option value="{{ k }}"{% if b.sort == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+{% if b.sort == 'random' %}<input type="hidden" name="seed" value="{{ b.seed }}">{% endif %}
+<label>kind <select name="type"><option value="">everything</option>{% for k, label in [('headline', 'news headlines'), ('event', 'history events'), ('archive', 'old newspaper pages')] %}<option value="{{ k }}"{% if b.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select></label>
+<label>language <select name="lang"><option value="">any</option>{% for code, lname, n in languages or [] %}<option value="{{ code }}"{% if b.lang == code %} selected{% endif %}>{{ lname }} ({{ '{:,}'.format(n) }})</option>{% endfor %}{% if b.lang and b.lang not in (languages or [])|map(attribute=0)|list %}<option value="{{ b.lang }}" selected>{{ b.lang }}</option>{% endif %}</select></label>
+<label>source <input type="text" name="src" value="{{ b.args['src'] }}" placeholder="bbc, guardian" size="12"></label>
+<input type="submit" value="apply">
+{% if not b.fixed_cat %}<div class="ctl">categories: {% if b.cat %}<a href="{{ b.qs(cat=None, page=None) }}">all</a>{% else %}<b>all</b>{% endif %}{% for c in CATEGORIES %} | {% if b.cat == c %}<b>{{ c }}</b>{% else %}<a href="{{ b.qs(cat=c, page=None) }}">{{ c }}</a>{% endif %}{% endfor %}</div>{% endif %}
+{% if topic_counts %}<div class="ctl">topics: {% if b.topic %}<a href="{{ b.qs(topic=None, page=None) }}">all</a>{% else %}<b>all</b>{% endif %}{% for k, tl, n in topic_counts %} | {% if b.topic == k %}<b>{{ tl }}</b>{% else %}<a href="{{ b.qs(topic=k, page=None) }}">{{ tl }}</a>{% endif %}{% endfor %}</div>{% endif %}
+<div class="ctl">dates: {% for label, v in [('today', 'today'), ('this week', 'this week'), ('this year', 'this year')] + DATE_LINKS %}<a href="{{ b.qs(**{'from': v, 'to': v if v not in ('today', 'this week', 'this year') else None, 'page': None}) }}">{{ label }}</a> · {% endfor %}<a href="{{ b.qs(**{'from': 'all time', 'to': 'all time', 'page': None}) }}">all time</a> · <a href="/onthisday">on this day</a> · <a href="{{ b.qs(zoom='centuries', page=None) }}">timeline view</a>{% if b.sort == 'random' %} · <a href="{{ b.qs(seed=new_seed, page=None) }}">shuffle again</a>{% endif %}</div>
+</details>
 </form>
-{% if topic_counts %}<div class="ctl">topics: {% if b.topic %}<a href="{{ b.qs(topic=None, page=None) }}">all</a> | {% endif %}{% for k, tl, n in topic_counts %}{% if b.topic == k %}<b>{{ tl }}</b>{% else %}<a href="{{ b.qs(topic=k, page=None) }}">{{ tl }}</a>{% endif %}{{ ' | ' if not loop.last }}{% endfor %}{% if hidden_count %} · {{ hidden_count }} source{{ 's' if hidden_count != 1 }} hidden (<a href="/settings#hidden">change</a>){% endif %}</div>{% endif %}
-<div class="ctl">zoom: {% for z in ZOOMS %}<a href="{{ b.qs(zoom=z, page=None) }}">{{ z }}</a>{{ ' | ' if not loop.last }}{% endfor %}
-· <a href="/onthisday">on this day</a>{% if b.sort == 'random' %} · <a href="{{ b.qs(seed=new_seed, page=None) }}">shuffle again</a>{% endif %}
-· shortcuts: <a href="{{ b.qs(**{'from': 'today', 'to': None, 'page': None}) }}">today</a>, <a href="{{ b.qs(**{'from': 'this week', 'to': None, 'page': None}) }}">this week</a>, <a href="{{ b.qs(**{'from': 'this year', 'to': None, 'page': None}) }}">this year</a>, <a href="{{ b.qs(**{'from': 'this century', 'to': None, 'page': None}) }}">this century</a>, <a href="{{ b.qs(**{'from': 'all time', 'to': 'all time', 'page': None}) }}">all time</a></div>
+{% set act = b.active(topic_label) %}
+{% if act or total is not none or hidden_count %}<p class="ctl" aria-live="polite">{% if act %}showing: {% for label, off in act %}<b>{{ label }}</b> <a href="{{ off }}" aria-label="remove {{ label }}">✕</a>{{ ' · ' if not loop.last }}{% endfor %}{% endif %}{% if total is not none %}{{ ' — ' if act }}{% if total > MAX_COUNT %}{{ '{:,}'.format(MAX_COUNT) }}+{% else %}{{ '{:,}'.format(total) }}{% endif %} item{{ 's' if total != 1 }}{% endif %}{% if act %} · <a href="{{ request.path }}{{ b.qs_keep_only() }}">clear all</a>{% endif %}{% if hidden_count %} · {{ hidden_count }} source{{ 's' if hidden_count != 1 }} hidden (<a href="/settings#hidden">change</a>){% endif %}</p>{% endif %}
 {% for e in b.errors %}<p class="bad">{{ e }}</p>{% endfor %}
+{% for name, fix in b.suggestions.items() %}<p>Did you mean {{ name }} <a href="{{ b.qs(**{name: fix, 'page': None}) }}">{{ fix }}</a>?</p>{% endfor %}

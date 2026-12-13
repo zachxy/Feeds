@@ -1,6 +1,7 @@
 {% from "_items.html" import items_list, pager %}
 {% if b.errors %}{% elif zoom %}
-<h2>{{ zoom }} <span class="m">(<a href="{{ b.qs(zoom=None) }}">back to the list</a>)</span></h2>
+<h2>timeline: {{ zoom }} <span class="m">(<a href="{{ b.qs(zoom=None) }}">back to the list</a>)</span></h2>
+<p class="ctl">count by: {% for z in ZOOMS %}{% if z == zoom %}<b>{{ z }}</b>{% else %}<a href="{{ b.qs(zoom=z, page=None) }}">{{ z }}</a>{% endif %}{{ ' | ' if not loop.last }}{% endfor %}</p>
 {% if not zoom_rows %}<p>No items in this range.</p>{% endif %}
 <ul>{% for label, n, q in zoom_rows %}<li><a href="{{ q }}">{{ label }}</a> <span class="m">{{ n }}</span></li>{% endfor %}</ul>
 {% if zoom_truncated %}<p class="m">Showing the first 1000 periods. Narrow the date range to see more.</p>{% endif %}

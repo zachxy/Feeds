@@ -5,16 +5,22 @@ import random
 import time
 from urllib.parse import urlencode
 
-from . import config, hdate, lang as langs, topics
+import re
+
+from . import config, hdate, lang as langs, search, topics
 from .items import KINDS
 
 PER_PAGE = 100
-SORTS = [("new", "newest first"), ("old", "oldest first"), ("random", "random"),
+SORTS = [("best", "best match"), ("new", "newest first"), ("old", "oldest first"), ("random", "random"),
          ("far", "far past first"), ("near", "near past first")]
 ZOOMS = [("millennia", 1000), ("centuries", 100), ("decades", 10), ("years", 1),
          ("months", None), ("days", None)]
 MAX_ZOOM_ROWS = 1000
-PARAMS = ("from", "to", "sort", "seed", "cat", "type", "lang", "topic")
+PARAMS = ("q", "src", "from", "to", "sort", "seed", "cat", "type", "lang", "topic")
+MAX_COUNT = 1000
+# Recent decades and centuries offered as one-tap date links.
+DATE_LINKS = [("2020s", "2020s"), ("2010s", "2010s"), ("2000s", "2000s"), ("1990s", "1990s"),
+              ("20th century", "20th century"), ("19th century", "19th century")]
 
 
 def random_multiplier(seed):
@@ -25,12 +31,21 @@ def random_multiplier(seed):
 
 
 class Browse:
-    def __init__(self, args, today=None, fixed_cat=None, keep=None):
+    def __init__(self, args, today=None, fixed_cat=None, keep=None, dialect="sqlite"):
         self.args = {k: (args.get(k) or "").strip() for k in PARAMS}
+        self.dialect = dialect
+        self.args["q"] = search.clean(self.args["q"])
+        self.args["src"] = self.args["src"][:100]
+        self.q = self.args["q"] if search.has_terms(self.args["q"]) else ""
+        self.src = self.args["src"].lower()
+        self.suggestions = {}      # param -> a corrected value we can read
         self.keep = keep or {}       # page-specific params to carry in links (e.g. month/day)
         self.errors = []
         self.fixed_cat = fixed_cat
-        self.sort = self.args["sort"] if self.args["sort"] in dict(SORTS) else "new"
+        sorts = dict(SORTS)
+        self.sort = self.args["sort"] if self.args["sort"] in sorts else ("best" if self.q else "new")
+        if self.sort == "best" and not self.q:
+            self.sort = "new"
         try:
             self.seed = int(self.args["seed"]) % 2 ** 31
         except ValueError:
@@ -49,7 +64,10 @@ class Browse:
             try:
                 b = hdate.period_bounds(self.args[name], today)
             except hdate.DateError as e:
-                self.errors.append(str(e))
+                self.errors.append(f"'{name}': {e}")
+                fix = suggest_date(self.args[name], today)
+                if fix:
+                    self.suggestions[name] = fix
                 b = None
             if b and name == "from":
                 self.lo = b[0]
@@ -79,12 +97,57 @@ class Browse:
         if self.topic:
             sql.append("i.topic = ?")
             params.append(self.topic)
+        if self.q:
+            s, p = search.where(self.dialect, self.q)
+            sql.append(s)
+            params += p
+        if self.src:
+            like = f"%{self.src}%"
+            sql.append("(i.feed_id IN (SELECT id FROM feeds WHERE lower(title) LIKE ?)"
+                       " OR lower(i.source_name) LIKE ?)")
+            params += [like, like]
         for s, p in extra or []:
             sql.append(s)
             params += list(p)
         return " AND ".join(sql), params
 
+    def count(self, conn, extra=None):
+        """Items matching, counted up to MAX_COUNT + 1 (shown as 1,000+)."""
+        w, p = self.where(extra)
+        return conn.execute(f"SELECT COUNT(*) FROM (SELECT 1 FROM items i WHERE {w} LIMIT ?) x",
+                            (*p, MAX_COUNT + 1)).fetchone()[0]
+
+    def active(self, topic_label=None):
+        """[(label, link that removes it)] for the filters in use."""
+        out = []
+        if self.q:
+            out.append((f"“{self.q}”", self.qs(q=None, sort=None if self.sort == "best" else self.sort, page=None)))
+        if self.src:
+            out.append((f"source: {self.args['src']}", self.qs(src=None, page=None)))
+        if self.cat and not self.fixed_cat:
+            out.append((self.cat, self.qs(cat=None, page=None)))
+        if self.topic:
+            out.append((topic_label(self.topic) if topic_label else self.topic, self.qs(topic=None, page=None)))
+        if self.kind:
+            out.append((KINDS[self.kind] + "s" if not KINDS[self.kind].endswith("s") else KINDS[self.kind],
+                        self.qs(type=None, page=None)))
+        if self.lang:
+            out.append((langs.name(self.lang), self.qs(lang=None, page=None)))
+        if (self.args["from"] or self.args["to"]) and not self.errors:
+            lo, hi = self.range_label()
+            out.append((f"{lo} – {hi}", self.qs(**{"from": None, "to": None, "page": None})))
+        default = "best" if self.q else "new"
+        if self.sort != default:
+            out.append((dict(SORTS)[self.sort], self.qs(sort=None, seed=None, page=None)))
+        return out
+
+    def more_open(self):
+        """Whether the "more filters" fold starts open."""
+        return bool(self.src or self.kind or self.lang or self.args["sort"])
+
     def order(self):
+        if self.sort == "best" and self.q:
+            return search.rank_order(self.dialect, self.q)
         if self.sort == "old":
             return "i.sort_key ASC, i.id ASC", []
         if self.sort == "random":
@@ -133,10 +196,38 @@ class Browse:
                 a[k] = str(v)
         return "?" + urlencode(a) if a else "?"
 
+    def qs_keep_only(self):
+        """The query string with every filter removed (page-specific params kept)."""
+        a = {k: str(v) for k, v in self.keep.items()}
+        return "?" + urlencode(a) if a else ""
+
     def range_label(self):
         lo = "the beginning" if self.lo <= hdate.MIN_KEY else label_for_key(self.lo)
         hi = "the end of time" if self.hi >= hdate.MAX_KEY else label_for_key(self.hi)
         return lo, hi
+
+
+def suggest_date(text, today=None):
+    """A value close to an unreadable date that we can read, or None:
+    '1,865' or '186 5' -> 1865, '60s' -> 1960s, '44 b.c.' -> 44 bc."""
+    t = (text or "").strip().lower()
+    tries = [re.sub(r"\s*b\.?\s*c\.?\s*e?\.?$", " bce", t),
+             re.sub(r"[\s,']", "", t),
+             re.sub(r"a\.?\s*d\.?$", "", t).strip()]
+    m = re.fullmatch(r"'?(\d0)'?s", t)
+    if m:
+        tries.insert(0, f"19{m.group(1)}s")
+    m = re.search(r"-?\d{1,4}", t)
+    if m:
+        tries.append(m.group(0))
+    for c in tries:
+        if c and c != t:
+            try:
+                if hdate.period_bounds(c, today):
+                    return c
+            except hdate.DateError:
+                pass
+    return None
 
 
 def now_sort_key():

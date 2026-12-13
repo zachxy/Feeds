@@ -34,6 +34,12 @@ const PAGES = [
   ['zoom years', '/?zoom=years'],
   ['empty range', '/?from=1&to=500'],
   ['bad date', '/?from=notadate'],
+  ['date suggestion', '/?from=186+5'],
+  ['search', '/?q=central+bank'],
+  ['search syntax', '/?q=%22rates%22+-cuts+or+storm&sort=old'],
+  ['search no results', '/?q=zebra'],
+  ['source filter', '/?src=herald&type=headline'],
+  ['timeline', '/?zoom=centuries&to=all+time'],
   ['archive pages', '/?kind=archive&to=all+time'],
   ['on this day', '/onthisday'],
   ['feed detail', `/f/${INFO.satire_feed || 1}`],
@@ -224,6 +230,14 @@ async function flows(browser) {
   const u = new URL(page.url());
   record(f, 'phone', 'date form keeps a shareable URL', u.searchParams.get('from') === '500 bce', page.url());
   record(f, 'phone', 'date form finds history', /Marathon|Rome|Magna/.test(await page.innerText('body')), page.url());
+  // Search from the box, then remove the search with its ✕ link.
+  await page.goto(BASE + '/');
+  await page.fill('input[name=q]', 'central bank');
+  await Promise.all([page.waitForNavigation(), page.click('form[role=search] [type=submit] >> nth=0')]);
+  const sres = await page.innerText('main');
+  record(f, 'phone', 'search finds the story', /Central bank holds/.test(sres) && /2 items/.test(sres), sres.slice(0, 300));
+  await Promise.all([page.waitForNavigation(), page.click('a[aria-label^="remove"]')]);
+  record(f, 'phone', 'search ✕ removes it', !new URL(page.url()).searchParams.get('q'), page.url());
   // Hide a source, then check it is gone from the home page.
   await page.goto(BASE + `/source/${INFO.satire_feed || 1}?action=hide&next=/`);
   await Promise.all([page.waitForNavigation(), page.click('form [type=submit] >> nth=0')]);
@@ -243,7 +257,15 @@ async function flows(browser) {
   record(f, 'phone', 'speed reader pauses', paused === await page.$eval('#rg', (e) => e.value), 'kept moving');
   const s1 = await page.innerText('#rs');
   await page.click('#bnt');
-  record(f, 'phone', 'speed reader skips a story', (await page.innerText('#rs')) !== s1 && /story 2 of/.test(await page.innerText('#rs')), await page.innerText('#rs'));
+  const s2 = await page.innerText('#rs');
+  record(f, 'phone', 'speed reader skips a story', s2 !== s1 && /story 2 of/.test(s2), s2);
+  await page.click('#bnx');
+  record(f, 'phone', 'speed reader skips a section', /^Small talk/.test(await page.innerText('#rs')), await page.innerText('#rs'));
+  await page.selectOption('#wpm', '3000');
+  await page.click('[data-sec="Need to know"]');
+  await page.waitForTimeout(250);
+  await page.click('#bplay');
+  record(f, 'phone', 'speed reader jumps to a section and plays at 3000 wpm', /^Need to know/.test(await page.innerText('#rs')) && (await page.$eval('#rg', (e) => e.value)) > 3, await page.innerText('#rs'));
   await page.screenshot({ path: path.join(OUT, 'flow-speed-reader.png'), fullPage: true });
   // Log in with the demo account.
   await page.goto(BASE + '/login');

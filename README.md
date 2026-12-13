@@ -575,13 +575,34 @@ vercel.json            Vercel: daily backup run of /cron/work (12:30 UTC, after 
 tests/                 parser, dedupe, fetch, quiz, web, dates, sources, jobs, archive pages
 ```
 
+## Search and filters
+
+Every list page has a search box over item titles and summaries, the whole
+archive included: `rail strike` (both words; "strikes" matches too),
+`"rail strike"` (that phrase), `rail -strike` (leave out), `rail or bus`.
+Searching sorts by best match unless another order is picked. PostgreSQL uses
+its full-text search over a GIN index (`items_search`, about 17 MB for 150,000
+items); SQLite uses an FTS5 table kept in step by triggers. Both are created by
+`db.init`; on a large PostgreSQL database, create the index once by hand first
+(it took 6 seconds for 150,000 items) so a cold start doesn't build it.
+
+Under "more filters": sort, kind (news headlines, history events, old
+newspaper pages), language, source (matches source names, e.g. `bbc`), and
+one-click rows for categories, topics and dates (recent decades and
+centuries), plus the timeline (counts per period). A line above the results
+lists each active filter with a ✕ that removes just it, the number of items
+(counted up to 1,000), and "clear all". A date that can't be read gets a
+suggested fix ("did you mean 1865?").
+
 ## Speed reading the briefing (/today/read)
 
 `/today/read` (or `/today/<date>/read`) shows the briefing one word at a time
 in a fixed spot, with the letter the eye should rest on in red (RSVP). It pauses
 longer at commas and full stops and between stories. Controls: play/pause
 (space, or tap the word), back and forward a sentence (← →) or a story ([ ]),
-and speed from 150 to 700 words a minute (↑ ↓, remembered in the browser). It
+and speed from 150 to 3,000 words a minute (↑ ↓, remembered in the browser).
+Section links (and { } keys, and section buttons) jump between "Need to know" and
+the small-talk sections; the story list is grouped by section. It
 is the one page that runs JavaScript, because nothing else can time words; its
 inline script is allowed by a per-request nonce, and without JavaScript the page
 links to the normal briefing.

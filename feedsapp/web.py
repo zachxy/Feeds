@@ -14,6 +14,9 @@ from .items import KINDS, SOURCES
 
 log = logging.getLogger(__name__)
 NAV = ["news", "satire", "science", "tech", "local"]
+# Speed reader choices, in words a minute.
+READ_SPEEDS = [150, 200, 250, 300, 350, 400, 500, 600, 700, 800, 1000, 1200, 1500, 1800, 2000, 2500, 3000]
+
 FEED_SORTS = {
     "name": "lower(f.title)", "site": "f.site_url", "category": "f.category",
     "items": "item_count", "updated": "f.last_item_at", "status": "f.status",
@@ -90,7 +93,8 @@ def create_app(db_path=None):
     app.jinja_env.globals.update(NAV=NAV, CATEGORIES=config.CATEGORIES, KINDS=KINDS,
                                  SOURCES=SOURCES, SORTS=browse.SORTS, ZOOMS=[z for z, _ in browse.ZOOMS],
                                  csrf_token=accounts.csrf_token, current_user=accounts.current_user,
-                                 TOPIC_LABELS=topics.LABELS)
+                                 TOPIC_LABELS=topics.LABELS, topic_label=topics.label,
+                                 DATE_LINKS=browse.DATE_LINKS, MAX_COUNT=browse.MAX_COUNT)
     executor = ThreadPoolExecutor(max_workers=1)
 
     c = db.connect(db_path)
@@ -151,11 +155,11 @@ def create_app(db_path=None):
 
     def list_page(heading, extra=None, fixed_cat=None, keep=None, intro=None, feed=None,
                   template="list.html", **more_ctx):
-        b = browse.Browse(request.args, fixed_cat=fixed_cat, keep=keep)
+        b = browse.Browse(request.args, fixed_cat=fixed_cat, keep=keep, dialect=conn().dialect)
         zoom = request.args.get("zoom")
         hidden = [] if feed is not None else my_prefs()["hidden"]   # a source's own page shows it
         extra = list(extra or []) + hidden_filter(hidden)
-        ctx = dict(b=b, heading=heading, intro=intro, feed=feed, zoom=None, items=[], more=False,
+        ctx = dict(b=b, heading=heading, intro=intro, feed=feed, zoom=None, items=[], more=False, total=None,
                    nearest=None, new_seed=random.randrange(1, 2 ** 31), save_query=_save_query(),
                    languages=languages(), topic_counts=topic_counts(), hidden_count=len(hidden),
                    **more_ctx)
@@ -166,7 +170,8 @@ def create_app(db_path=None):
             ctx.update(zoom=zoom, zoom_rows=rows, zoom_truncated=truncated)
             return render_template(template, **ctx)
         rows, more = b.items(conn(), extra)
-        ctx.update(items=browse.with_gaps(rows, b.sort), more=more)
+        total = len(rows) if not more and b.page == 1 else b.count(conn(), extra)
+        ctx.update(items=browse.with_gaps(rows, b.sort), more=more, total=total)
         if not rows and b.page == 1:
             before, after = b.neighbours(conn(), extra)
             ctx["nearest"] = [(label, r, b.qs(**dict(zip(("from", "to"), browse.period_link_for(r)), page=None)))
@@ -400,7 +405,7 @@ def create_app(db_path=None):
         g.nonce = secrets.token_urlsafe(16)
         segments = briefing.reading_segments(content)
         words = sum(len(s["text"].split()) for s in segments)
-        return render_template("read.html", day=day, segments=segments, words=words,
+        return render_template("read.html", day=day, segments=segments, words=words, SPEEDS=READ_SPEEDS,
                                nonce=g.nonce, title=content.get("title") or f"briefing for {day}")
 
     @app.route("/quiz/<quiz_date>", methods=["GET", "POST"])

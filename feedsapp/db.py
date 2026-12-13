@@ -352,6 +352,8 @@ def init(conn):
                              " ('wikipedia', 'wikidata', 'curated', 'chronam')")
     for stmt in LATE_INDEXES:
         conn.execute(stmt)
+    from . import search
+    search.setup(conn)
     conn.execute("INSERT OR IGNORE INTO meta (key, value) VALUES ('schema_version', ?)",
                  (str(SCHEMA_VERSION),))
     conn.commit()
