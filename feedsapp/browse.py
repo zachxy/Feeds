@@ -329,6 +329,57 @@ def bucket_info(unit, b):
 
 
 _zoom_cache = {}
+_facet_cache = {}
+FACET_TTL = 300
+# Menu name -> (Browse attribute, column) for counts that follow the filters.
+FACETS = {"cat": ("cat", "category"), "topic": ("topic", "topic"),
+          "type": ("kind", "kind"), "lang": ("lang", "lang")}
+
+
+def facet_counts(conn, b, extra=None):
+    """{menu: {value: count}} for categories, topics, kinds and languages,
+    each counted under every other filter in use (but not its own, so the
+    other choices in a menu show what picking them would give). Menus whose
+    own filter isn't set share one WHERE clause, so on PostgreSQL they are
+    counted in a single pass with GROUPING SETS. Cached for five minutes."""
+    groups = {}          # (where, params) -> [(menu, column)]
+    for menu, (attr, col) in FACETS.items():
+        if menu == "cat" and b.fixed_cat:
+            continue
+        saved = getattr(b, attr)
+        setattr(b, attr, "")
+        try:
+            w, p = b.where(extra)
+        finally:
+            setattr(b, attr, saved)
+        groups.setdefault((w, tuple(p)), []).append((menu, col))
+    out = {}
+    for (w, p), menus in groups.items():
+        key = (w, p, tuple(menus))
+        hit = _facet_cache.get(key)
+        if hit and time.time() - hit[0] < FACET_TTL:
+            out.update(hit[1])
+            continue
+        counts = {m: {} for m, _ in menus}
+        if conn.dialect == "postgres" and len(menus) > 1:
+            cols = ", ".join(f"i.{c}" for _, c in menus)
+            sets = ", ".join(f"(i.{c})" for _, c in menus)
+            for r in conn.execute(f"SELECT {cols}, COUNT(*) AS n FROM items i WHERE {w}"
+                                  f" GROUP BY GROUPING SETS ({sets})", p).fetchall():
+                for m, c in menus:
+                    if r[c]:
+                        counts[m][r[c]] = r["n"]
+                        break
+        else:
+            for m, c in menus:
+                counts[m] = {r["v"]: r["n"] for r in conn.execute(
+                    f"SELECT i.{c} AS v, COUNT(*) AS n FROM items i WHERE {w} GROUP BY i.{c}", p).fetchall()
+                    if r["v"]}
+        if len(_facet_cache) > 2000:
+            _facet_cache.clear()
+        _facet_cache[key] = (time.time(), counts)
+        out.update(counts)
+    return out
 
 
 def zoom_counts(conn, b, unit, extra=None, ttl=300):

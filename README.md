@@ -589,7 +589,11 @@ items); SQLite uses an FTS5 table kept in step by triggers. Both are created by
 Under "more filters": sort, kind (news headlines, history events, old
 newspaper pages), language, source (matches source names, e.g. `bbc`), and
 one-click rows for categories, topics and dates (recent decades and
-centuries), plus the timeline (counts per period). A line above the results
+centuries), plus the timeline (counts per period). The category, topic, kind and language
+choices show counts under the filters in use (each menu ignores its own
+choice, so it shows what picking another would give), and choices with
+nothing are left out. On PostgreSQL the four menus are counted in one pass
+(GROUPING SETS; about 0.3 s over 150,000 items) and cached for five minutes. A line above the results
 lists each active filter with a ✕ that removes just it, the number of items
 (counted up to 1,000), and "clear all". A date that can't be read gets a
 suggested fix ("did you mean 1865?").

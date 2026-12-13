@@ -165,6 +165,7 @@ def create_app(db_path=None):
                    **more_ctx)
         if b.errors:
             return render_template(template, **ctx)
+        ctx["facets"] = facet_options(b, extra)
         if zoom in dict(browse.ZOOMS):
             rows, truncated = browse.zoom_counts(conn(), b, zoom, extra)
             ctx.update(zoom=zoom, zoom_rows=rows, zoom_truncated=truncated)
@@ -177,6 +178,20 @@ def create_app(db_path=None):
             ctx["nearest"] = [(label, r, b.qs(**dict(zip(("from", "to"), browse.period_link_for(r)), page=None)))
                               for label, r in (("earlier", before), ("later", after)) if r]
         return render_template(template, **ctx)
+
+    def facet_options(b, extra):
+        """Menu choices with counts under the current filters. A choice with
+        nothing is left out unless it is the one in use."""
+        f = browse.facet_counts(conn(), b, extra)
+        cats, tops, kinds, lns = f.get("cat", {}), f["topic"], f["type"], f["lang"]
+        return {
+            "cat": [(c, cats.get(c, 0)) for c in config.CATEGORIES if cats.get(c) or c == b.cat],
+            "topic": [(k, topics.label(k), tops.get(k, 0)) for k in topics.KEYS if tops.get(k) or k == b.topic],
+            "type": kinds,
+            "lang": sorted(((c, langs.name(c), n) for c, n in lns.items() if c != "und"),
+                           key=lambda x: -x[2]) + ([(b.lang, langs.name(b.lang), 0)] if b.lang and b.lang not in lns else []),
+            "total_kinds": sum(kinds.values()),
+        }
 
     def languages():
         """[(code, name, count)] for the language menu; counted at most every

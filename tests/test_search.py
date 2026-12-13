@@ -83,3 +83,22 @@ def test_search_index_follows_edits(conn):
     assert hit('"budget"') == 0 and hit('"spending"') == 1
     conn.execute("DELETE FROM items WHERE title = 'Spending plan passes'")
     assert hit('"spending"') == 0
+
+
+def test_menu_counts_follow_the_filters(db_path, conn):
+    seed(conn)
+    browse._facet_cache.clear()
+    c = create_app(db_path).test_client()
+    page = c.get("/?q=strike").get_data(as_text=True)
+    # Two news headlines match "strike": the category row and kind menu say so,
+    # and choices with nothing (the history event, other categories) drop out.
+    assert re.search(r'news</a> <span class="m">2</span>', page)
+    assert "news headlines (2)" in page and "history events" not in page
+    assert "satire</a>" not in page.split("categories:")[1].split("</div>")[0]
+    # A menu doesn't count against its own choice: with cat=news picked, the
+    # other categories still show what picking them would give.
+    page = c.get("/?q=railway&cat=news&to=all+time").get_data(as_text=True)
+    row = page.split("categories:")[1].split("</div>")[0]
+    assert re.search(r'<b>news</b> <span class="m">1</span>', row)
+    assert re.search(r'other</a> <span class="m">1</span>', row)      # the 1825 railway event
+    assert "everything (1)" in page and "history events" not in page   # kinds within news only
