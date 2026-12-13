@@ -164,3 +164,70 @@ def test_auto_briefing_page(db_path, conn):
     assert "Your daily briefing: Monday, December 14, 2026" in page
     assert "Parliament passes budget" in page and "<h2>Small talk</h2>" in page and "<h3>Sports</h3>" in page
     assert "Picked automatically" in page
+
+
+def seed_quizzable(conn):
+    """Stories with names two outlets agree on."""
+    now = db.now()
+    heads = [
+        ("music", "Gotye sues Doechii for $10 million over Anxiety sample",
+         "Singer Gotye files lawsuit against Doechii over $10 million sample claim"),
+        ("sports", "Ohio State receiver Jeremiah Smith wins the Heisman Trophy",
+         "Heisman Trophy goes to Ohio State star Jeremiah Smith"),
+        ("sports", "Celtics beat Spurs to win NBA Cup as Paul George sets record",
+         "Paul George record helps Celtics to NBA Cup title over Spurs"),
+        ("news", "Belgian prime minister Bart De Wever resigns over budget",
+         "Bart De Wever quits as Belgium budget talks fail"),
+        ("news", "Factory blast kills 11 in Serbia", "Serbia explosion kills 11"),
+    ]
+    for n, site in enumerate(["a.example", "b.example"]):
+        for cat in ("news", "sports", "music"):
+            f = db.upsert_feed(conn, f"https://{site}/{cat}/rss", f"{site} {cat}", category=cat)[0]
+            store_items(conn, f, [{"title": h[1 + n], "link": f"https://{site}/{cat}/{k}", "summary": "",
+                                   "published_at": now - 60 * k} for k, h in enumerate(heads) if h[0] == cat])
+    ids = {r["title"]: r["id"] for r in conn.execute("SELECT id, title FROM items")}
+    stories = [{"title": h[1], "paragraphs": [], "sources": [ids[h[1]], ids[h[2]]]} for h in heads]
+    content = {"sections": [{"heading": "Need to know", "kind": "need", "stories": [stories[3], stories[4]]},
+                            {"heading": "Small talk", "kind": "talk", "stories": stories[:3]}]}
+    briefing.save(conn, "2026-12-14", content)
+
+
+def test_briefing_quiz_fill_in_the_blank_without_ai(db_path, conn):
+    from feedsapp import briefquiz
+    seed_quizzable(conn)
+    status = briefquiz.make(conn, "2026-12-14", use_ai=False)
+    assert status.startswith("ready (fill in the blank")
+    q, questions, made = briefquiz.load(conn, "2026-12-14")
+    assert made == "cloze" and len(questions) >= 3
+    text = " ".join(x["question"] for x in questions)
+    assert "Serbia" not in text and "kills" not in text            # never about deaths
+    for x in questions:
+        assert "_____" in x["question"] and len(set(x["options"])) == 4
+        answer = x["options"][x["answer_index"]]
+        assert answer not in x["question"] and x["sources"]
+    assert briefquiz.make(conn, "2026-12-14", use_ai=False) == "ready"
+    c = make(db_path)
+    page = c.get("/today/2026-12-14").get_data(as_text=True)
+    assert 'href="/quiz/briefing/2026-12-14"' in page
+    qpage = c.get("/quiz/briefing").get_data(as_text=True)
+    assert "Fill in the blank" in qpage and "the briefing for 2026-12-14" in qpage
+    assert c.get("/quiz/briefing/2026-01-01").status_code == 404
+
+
+def test_briefing_quiz_with_ai_and_after_billing_error(conn):
+    from feedsapp import briefquiz
+    from feedsapp.llm import LLMError
+    seed_quizzable(conn)
+
+    def ask(prompt):
+        return {"skip": False, "question": "Who won?", "options": ["A", "B", "C", "D"],
+                "answer_index": 1, "explanation": "B won."}
+    assert briefquiz.make(conn, "2026-12-14", ask=ask) == "ready (AI)"
+    assert briefquiz.load(conn, "2026-12-14")[2] == "ai"
+    conn.execute("DELETE FROM quizzes")
+    conn.commit()
+
+    def broke(prompt):
+        raise LLMError("API error 400: Your credit balance is too low")
+    status = briefquiz.make(conn, "2026-12-14", ask=broke)
+    assert status.startswith("ready (fill in the blank")

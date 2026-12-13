@@ -412,6 +412,10 @@ def ensure_quiz(conn, kind, params, quiz_date):
     conn.commit()
     if qid is None:        # created by someone else in the meantime
         return ensure_quiz(conn, kind, params, quiz_date)
+    # A deleted quiz's id can be reused: start its notes afresh.
+    db.set_meta(conn, f"quiz_progress:{qid[0]}", "")
+    db.set_meta(conn, f"quiz_made:{qid[0]}", "")
+    conn.commit()
     return qid[0], "pending", True
 
 

@@ -380,6 +380,16 @@ few at a time and saved as they go; anything left unwritten (a time limit, a
 failed call, no API credit) is tried again by later runs that day. `python
 scripts/briefing.py make` does the same by hand.
 
+**A quiz for each briefing** (`/quiz/briefing/YYYY-MM-DD`, linked from the
+briefing): one question per story, never about deaths, attacks, disasters or
+injuries. With the Claude API set up it waits for the briefing to be written,
+then the quiz writer makes the questions from each story's stored headlines
+and summaries. Without it (no key, or the API refused for lack of credit, in
+which case it isn't tried again for 3 hours), fill-in-the-blank questions are
+made from the headlines at once: a name or amount at least two outlets agree
+on is left out, and the wrong options are names from the briefing's other
+stories.
+
 ## History quizzes
 
 - `/quiz/history` — "this day in history": 10 questions from items dated

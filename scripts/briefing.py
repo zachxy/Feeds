@@ -38,7 +38,9 @@ def main(argv):
     if argv[0] == "make":
         from feedsapp.jobs import local_today
         day = argv[1] if len(argv) > 1 else local_today().date().isoformat()
+        from feedsapp import briefquiz, llm
         print(day, briefing.make(conn, day))
+        print("quiz:", briefquiz.make(conn, day, use_ai=llm.available()))
         return 0
     if argv[0] == "delete" and len(argv) == 2:
         conn.execute("DELETE FROM briefings WHERE brief_date = ?", (argv[1],))

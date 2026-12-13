@@ -366,6 +366,20 @@ def _fatal(err):
                                 "permission", "api error 401", "api error 403"))
 
 
+AI_BLOCK_SECONDS = 3 * 3600
+
+
+def block_ai(conn):
+    """Remember that the API refused for a reason that won't pass soon (no
+    credit, bad key), so the next few hours' runs don't keep trying."""
+    db.set_meta(conn, "ai_blocked_at", str(int(time.time())))
+
+
+def ai_blocked(conn):
+    at = db.get_meta(conn, "ai_blocked_at", "")
+    return bool(at) and time.time() - int(at) < AI_BLOCK_SECONDS
+
+
 def write(conn, brief_date, ask=None, deadline=None):
     """Rewrite the briefing's unwritten stories with the AI writer, a few at
     a time, saving after each. Returns a short status for the run log."""
@@ -432,6 +446,7 @@ def write(conn, brief_date, ask=None, deadline=None):
                 if _fatal(e):
                     stop = True
                     keys = []
+                    block_ai(conn)
         for fut in pending:
             fut.cancel()
     # Finished once every story that can be shown is written.
@@ -455,5 +470,10 @@ def make(conn, brief_date, ask=None, deadline=None, use_ai=None):
     made = draft(conn, brief_date)
     if use_ai is None:
         use_ai = ask is not None or llm.available()
-    status = write(conn, brief_date, ask, deadline) if use_ai else "no AI configured: outlets' own words"
+    if use_ai and ask is None and ai_blocked(conn):
+        status = "AI refused recently (no credit or bad key): outlets' own words for now"
+    elif use_ai:
+        status = write(conn, brief_date, ask, deadline)
+    else:
+        status = "no AI configured: outlets' own words"
     return ("drafted; " if made else "") + status

@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from . import briefing, config, db, fetcher, lang as langs, quiz, topics
+from . import briefing, briefquiz, config, db, fetcher, lang as langs, llm, quiz, topics
 
 log = logging.getLogger(__name__)
 
@@ -26,7 +26,9 @@ def run_fetch(db_path=None):
 def run_briefing(db_path=None):
     conn = db.connect(db_path)
     try:
-        log.info("briefing: %s", briefing.make(conn, local_today().date().isoformat()))
+        day = local_today().date().isoformat()
+        log.info("briefing: %s", briefing.make(conn, day))
+        log.info("briefing quiz: %s", briefquiz.make(conn, day, use_ai=llm.available()))
     finally:
         conn.close()
 
@@ -83,10 +85,14 @@ def run_work(conn, budget=50, ask=None, client=None, brief_ask=None):
             # Its own window from now (earlier steps may have used a while),
             # long enough for one round of calls, never past the run's end.
             window = max(budget / 3, briefing.CALL_SECONDS + 30)
-            out["briefing"] = briefing.make(conn, day, ask=brief_ask,
-                                            deadline=min(time.time() + window, deadline - 60))
+            brief_deadline = min(time.time() + window, deadline - 60)
+            out["briefing"] = briefing.make(conn, day, ask=brief_ask, deadline=brief_deadline)
+            out["briefing_quiz"] = briefquiz.make(conn, day, ask=ask, deadline=brief_deadline,
+                                                  use_ai=ask is not None or llm.available())
         elif briefing.draft(conn, day):
             out["briefing"] = "drafted (run too short for the AI writer)"
+        if budget < QUIZ_MIN_BUDGET:
+            out["briefing_quiz"] = briefquiz.make(conn, day, use_ai=False)
     if budget < QUIZ_MIN_BUDGET:
         out["quizzes"] = f"skipped: WORK_BUDGET_SECONDS is under {QUIZ_MIN_BUDGET}"
     else:

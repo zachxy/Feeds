@@ -2,10 +2,10 @@
 {% block title %}quiz - feeds{% endblock %}
 {% block head %}{% endblock %}
 {% block body %}
-<p class="m">quizzes: <a href="/quiz">today's news</a> · <a href="/quiz/history">this day in history</a> · <a href="/quiz/range">pick a date range</a></p>
+<p class="m">quizzes: <a href="/quiz">today's news</a> · <a href="/quiz/briefing">today's briefing</a> · <a href="/quiz/history">this day in history</a> · <a href="/quiz/range">pick a date range</a></p>
 {% if writing is not none %}<p class="m">Today's quiz is being written ({{ writing }} of 10 questions so far); here is the latest finished one.</p>{% endif %}
 {% if not quiz %}
-<p>No quiz yet. {% if daily %}A news quiz is made every morning at 6:00 from the day's headlines.{% else %}History quizzes are written from the timeline when asked; this server can't write one right now.{% endif %}</p>
+<p>No quiz yet. {% if briefing_quiz %}A quiz is made for each <a href="/today">daily briefing</a> once the briefing is ready.{% elif daily %}A news quiz is made every morning at 6:00 from the day's headlines.{% else %}History quizzes are written from the timeline when asked; this server can't write one right now.{% endif %}</p>
 {% elif quiz.status in ('pending', 'working') %}
 <h1>{{ title }}</h1>
 <p>This quiz is being written. It usually takes a few minutes; <a href="{{ request.path }}">reload this page</a>.</p>
@@ -14,7 +14,8 @@
 <p>No questions could be written for this one: there may be too few suitable items on record. Try a wider date range.</p>
 {% else %}
 <h1>{{ title }}{% if daily and quiz.quiz_date != today %} (not today){% endif %}</h1>
-<p class="m">Questions are written by an AI model only from text stored here (headlines, summaries, encyclopedia entries), and each links to its sources. Satire and opinion are never used.</p>
+{% if briefing_quiz %}<p class="m">On the stories in <a href="/today/{{ brief_date }}">the briefing for {{ brief_date }}</a>, never about deaths, attacks or disasters. {% if made == 'cloze' %}Fill-in-the-blank questions made automatically from the outlets' headlines: a name or amount that at least two outlets agree on is left out, and the wrong options come from the briefing's other stories.{% else %}Written by an AI model only from the stored headlines and summaries.{% endif %} Each links to its sources.</p>
+{% else %}<p class="m">Questions are written by an AI model only from text stored here (headlines, summaries, encyclopedia entries), and each links to its sources. Satire and opinion are never used.</p>{% endif %}
 {% if results is not none %}<p><b>Score: {{ score }} / {{ questions|length }}</b> · <a href="{{ action }}">try again</a></p>{% endif %}
 <form method="post" action="{{ action }}">
 {% for q in questions %}{% set qi = loop.index0 %}

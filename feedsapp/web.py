@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 
 from flask import (Flask, abort, g, redirect, render_template, request, session, url_for)
 
-from . import accounts, briefing, browse, config, db, hdate, lang as langs, llm, quiz, reader, topics
+from . import accounts, briefing, briefquiz, browse, config, db, hdate, lang as langs, llm, quiz, reader, topics
 from .items import KINDS, SOURCES
 
 log = logging.getLogger(__name__)
@@ -379,6 +379,7 @@ def create_app(db_path=None):
         d = date.fromisoformat(day)
         written = sum(1 for sec in content["sections"] for st in sec["stories"] if st.get("written"))
         return render_template("today.html", day=day, content=content, made_by=made_by, past=past,
+                               quiz=briefquiz.summary(conn(), day),
                                sources=briefing.source_rows(conn(), content), stale=stale,
                                pretty_day=f"{d:%A}, {d:%B} {d.day}, {d.year}", written=written)
 
@@ -390,6 +391,23 @@ def create_app(db_path=None):
         if not q:
             abort(404)
         return show_quiz(q, questions, f"news quiz for {quiz_date}", request.path, daily=True)
+
+    @app.route("/quiz/briefing", methods=["GET", "POST"])
+    @app.route("/quiz/briefing/<brief_date>", methods=["GET", "POST"])
+    def briefing_quiz(brief_date=None):
+        """The quiz on a day's briefing: the latest ready one by default."""
+        if brief_date is None:
+            row = conn().execute("SELECT quiz_date FROM quizzes WHERE kind = ? AND status = 'ready'"
+                                 " ORDER BY quiz_date DESC LIMIT 1", (briefquiz.KIND,)).fetchone()
+            brief_date = row["quiz_date"] if row else None
+        elif not briefing.DATE_RE.match(brief_date):
+            abort(404)
+        q, questions, made = briefquiz.load(conn(), brief_date) if brief_date else (None, [], None)
+        if brief_date and not q and request.view_args.get("brief_date"):
+            abort(404)
+        title = f"quiz on the briefing for {brief_date}" if brief_date else "briefing quiz"
+        return show_quiz(q, questions, title, f"/quiz/briefing/{brief_date}" if q else "",
+                         briefing_quiz=True, made=made, brief_date=brief_date)
 
     @app.route("/quiz/history", methods=["GET", "POST"])
     @app.route("/quiz/history/<quiz_date>", methods=["GET", "POST"])

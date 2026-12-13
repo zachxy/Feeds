@@ -19,6 +19,7 @@
 {% if st.sources %}<p class="m">sources: {% for i in st.sources if i in sources %}{% set r = sources[i] %}<a href="/i/{{ i }}" title="{{ r.title }}">{{ r.feed_title or r.source_name or 'item' }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
 {% endfor %}
 {% endfor %}
+{% if quiz and quiz.status == 'ready' %}<p><b><a href="/quiz/briefing/{{ day }}">Take the quiz on this briefing</a></b> ({{ quiz.questions }} questions)</p>{% endif %}
 {% if content.note %}<p class="m">{{ content.note }}</p>{% endif %}
 <p class="m">{% if made_by == 'hand' %}Written by hand{% elif made_by == 'ai' %}Summaries written by an AI model{% elif written %}Partly rewritten by an AI model (the rest is still being written; until then those stories show the outlets' own headline and summary){% else %}Picked automatically by how many outlets covered each story; the words are the outlets' own headlines and summaries{% endif %}, using only the text stored here. Follow a source for the full story.</p>
 {% endif %}
