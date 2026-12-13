@@ -80,14 +80,16 @@ def candidates(conn, content):
 
 # ---------------------------------------------------------------- fill in the blank
 
-NAME = re.compile(r"(?<![\w'’])((?:[A-Z][\w'’.-]*[a-z][\w'’.-]*|[A-Z]{2,5})"
-                  r"(?:\s+(?:[A-Z][\w'’.-]*[a-z][\w'’.-]*|[A-Z]{2,5}|de|da|van|von|al)){0,3})")
+NAME = re.compile(r"(?<![\w'’])((?:[A-Z][\w'’-]*[a-z][\w'’-]*|[A-Z]{2,5})"
+                  r"(?:[ \t]+(?:[A-Z][\w'’-]*[a-z][\w'’-]*|[A-Z]{2,5}|de|da|van|von|al)){0,3})")
+SENTENCE_END = re.compile(r"(?<=[.!?…])\s+|\s+[–—-]\s+|:\s+")
 MONEY = re.compile(r"[$£€]\d[\d,.]*(?:\s?(?:million|billion|bn|m))?", re.I)
 NOT_NAMES = set("""The A An In On At For To Of And But Or As By With From How Why What Who When Where
-Which After Before Over Under New Big More Most First Last This That These Those It Its He She They
+Which After Before Over Under More Most First Last This That These Those It Its He She They
 We You I Is Are Was Were Will Would Can Could May Might Not No Yes Today Watch Live Breaking Video
 Exclusive Update Report Reports Says Said Here There Inside About Just Also Now Then Than Why's
-EPL BREAKING US UK EU UN Share Prize World's Week Weekend Season Episode Part Chapter""".split())
+EPL BREAKING US UK EU UN One Two Three Four Five Six Seven Eight Nine Ten Let Listen Learn Read
+See Find Get Meet Follow Click Sign Subscribe Share Prize World's Week Weekend Season Episode Part Chapter""".split())
 MONTHS = set("January February March April May June July August September October November December "
              "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split())
 
@@ -138,7 +140,7 @@ def known_names(texts):
     for t in texts:
         if not _sentence_case(t):
             continue
-        for phrase, at_start in _names(t):
+        for phrase, at_start in (x for part in SENTENCE_END.split(t) for x in _names(part)):
             if at_start or (" " not in phrase and ADJECTIVE.match(phrase)):
                 continue
             out.add(phrase)
