@@ -171,8 +171,9 @@ MAX_ITEMS = 8000               # newest headlines looked at; grouping is quadrat
 NEED_TOPICS = {"politics", "world", "business", "health", "environment", "science", ""}
 NEED_COUNT = 7
 # (topic, heading, how many, fewest outlets)
-TALK = [("sports", "Sports", 4, 2), ("music", "Music", 2, 1), ("entertainment", "Film & TV", 2, 1),
-        ("tech", "Tech", 2, 2), ("fashion", "Fashion & beauty", 1, 1), ("food", "Food", 1, 1)]
+# (single-outlet picks were mostly noise: shopping, misfiled stories)
+TALK = [("sports", "Sports", 4, 2), ("music", "Music", 2, 2), ("entertainment", "Film & TV", 2, 2),
+        ("tech", "Tech", 2, 2), ("fashion", "Fashion & beauty", 1, 2), ("food", "Food", 1, 2)]
 SPARE = 2                      # extra stories per section, in case the writer skips some
 WORKERS = 5
 CALL_SECONDS = 75
@@ -186,7 +187,8 @@ TRAGEDY = re.compile(
 FLUFF = re.compile(
     r"\b(best|ranked|ranking|ways to|things to|how to|where to watch|watch .{0,30}free|"
     r"live (score|stream|updates|results|blog)|deals?|on sale|predictions?|what time|tv channel|"
-    r"binge|to stream|start time|quiz|horoscope|crossword|wordle)\b", re.I)
+    r"binge|to stream|start time|quiz|horoscope|crossword|wordle|livestreams?|save up to|"
+    r"shoppers|when and where to|how to see|gift guide)\b", re.I)
 
 
 def _items(conn, now):
