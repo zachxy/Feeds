@@ -55,6 +55,8 @@ const PAGES = [
   ['briefing quiz', '/quiz/briefing'],
   ['history quiz', '/quiz/history'],
   ['range quiz', '/quiz/range'],
+  ['local, choose areas', '/c/local'],
+  ['local, one area', '/c/local?area=southlake'],
   ['my feed', '/my'],
   ['settings', '/settings'],
   ['settings search', '/settings?q=herald'],

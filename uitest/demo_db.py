@@ -218,6 +218,8 @@ def build(path):
     conn.execute("UPDATE quizzes SET status = 'ready' WHERE id = ?", (bq,))
     db.set_meta(conn, f"quiz_made:{bq}", "cloze")
 
+    # The local outlet covers Southlake, so the local pages have something to show.
+    conn.execute("UPDATE feeds SET areas = ',southlake,' WHERE category = 'local'")
     accounts.create_user(conn, "demo", "demo-password")
     conn.execute("INSERT INTO submissions (url, created_at) VALUES (?, ?)",
                  ("https://example.org/feed", now))

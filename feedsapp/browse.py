@@ -7,7 +7,7 @@ from urllib.parse import urlencode
 
 import re
 
-from . import config, hdate, lang as langs, search, topics
+from . import areas, config, hdate, lang as langs, search, topics
 from .items import KINDS
 
 PER_PAGE = 100
@@ -16,7 +16,7 @@ SORTS = [("best", "best match"), ("new", "newest first"), ("old", "oldest first"
 ZOOMS = [("millennia", 1000), ("centuries", 100), ("decades", 10), ("years", 1),
          ("months", None), ("days", None)]
 MAX_ZOOM_ROWS = 1000
-PARAMS = ("q", "src", "from", "to", "sort", "seed", "cat", "type", "lang", "topic")
+PARAMS = ("q", "src", "from", "to", "sort", "seed", "cat", "type", "lang", "topic", "area")
 MAX_COUNT = 1000
 # Recent decades and centuries offered as one-tap date links.
 DATE_LINKS = [("2020s", "2020s"), ("2010s", "2010s"), ("2000s", "2000s"), ("1990s", "1990s"),
@@ -54,6 +54,7 @@ class Browse:
         self.kind = self.args["type"] if self.args["type"] in KINDS else ""
         self.lang = self.args["lang"].lower() if langs.valid(self.args["lang"].lower()) else ""
         self.topic = self.args["topic"] if topics.valid(self.args["topic"]) else ""
+        self.area = self.args["area"] if areas.valid(self.args["area"]) else ""
         try:
             self.page = min(10000, max(1, int(args.get("page", 1))))
         except ValueError:
@@ -97,6 +98,10 @@ class Browse:
         if self.topic:
             sql.append("i.topic = ?")
             params.append(self.topic)
+        if self.area:
+            s, p = areas.where([self.area])
+            sql.append(s)
+            params += p
         if self.q:
             s, p = search.where(self.dialect, self.q)
             sql.append(s)
@@ -128,6 +133,8 @@ class Browse:
             out.append((self.cat, self.qs(cat=None, page=None)))
         if self.topic:
             out.append((topic_label(self.topic) if topic_label else self.topic, self.qs(topic=None, page=None)))
+        if self.area:
+            out.append((areas.label(self.area), self.qs(area=None, page=None)))
         if self.kind:
             out.append((KINDS[self.kind] + "s" if not KINDS[self.kind].endswith("s") else KINDS[self.kind],
                         self.qs(type=None, page=None)))
@@ -143,7 +150,7 @@ class Browse:
 
     def more_open(self):
         """Whether the "more filters" fold starts open."""
-        return bool(self.src or self.kind or self.lang or self.args["sort"])
+        return bool(self.src or self.kind or self.lang or self.area or self.args["sort"])
 
     def order(self):
         if self.sort == "best" and self.q:

@@ -1,0 +1,33 @@
+# Local news sources, one per line:
+#   areas | name | site address | feed addresses to try first (optional, space separated)
+# Areas are keys from feedsapp/areas.py ("dfw" = region-wide). The importer
+# tries any listed feed addresses, then looks for the site's own feed link.
+# Sources with no usable feed, or whose robots.txt forbids it, are skipped.
+# Not yet checked against the live sites: see /status after the first runs.
+
+dfw | KERA News | https://www.keranews.org
+dfw | WFAA | https://www.wfaa.com
+dfw | NBC 5 Dallas-Fort Worth | https://www.nbcdfw.com
+dfw | FOX 4 News Dallas-Fort Worth | https://www.fox4news.com
+dfw | CBS News Texas | https://www.cbsnews.com/texas/ | https://www.cbsnews.com/latest/rss/texas
+dfw | Dallas Express | https://dallasexpress.com
+dfw | Candy's Dirt (real estate) | https://candysdirt.com
+dallas | The Dallas Morning News | https://www.dallasnews.com
+dallas | Dallas Observer | https://www.dallasobserver.com
+dallas | D Magazine | https://www.dmagazine.com
+dallas | Dallas City News (City of Dallas) | https://dallascitynews.net
+fort-worth | Fort Worth Star-Telegram | https://www.star-telegram.com
+fort-worth | Fort Worth Report | https://fortworthreport.org
+fort-worth | City of Fort Worth news | https://www.fortworthtexas.gov/news
+arlington | City of Arlington news | https://www.arlingtontx.gov
+southlake,grapevine,colleyville | Community Impact: Grapevine, Colleyville, Southlake | https://communityimpact.com/dallas-fort-worth/grapevine-colleyville-southlake/
+southlake | City of Southlake news | https://www.cityofsouthlake.com | https://www.cityofsouthlake.com/RSSFeed.aspx?ModID=1&CID=All-newsflash.xml
+southlake | Southlake Style | https://southlakestyle.com
+southlake | Carroll ISD news | https://www.southlakecarroll.edu
+grapevine | City of Grapevine news | https://www.grapevinetexas.gov | https://www.grapevinetexas.gov/RSSFeed.aspx?ModID=1&CID=All-newsflash.xml
+grapevine,colleyville | Grapevine-Colleyville ISD news | https://www.gcisd.net
+colleyville | City of Colleyville news | https://www.colleyville.com | https://www.colleyville.com/RSSFeed.aspx?ModID=1&CID=All-newsflash.xml
+keller | City of Keller news | https://www.cityofkeller.com | https://www.cityofkeller.com/RSSFeed.aspx?ModID=1&CID=All-newsflash.xml
+plano,frisco | Local Profile | https://localprofile.com
+plano | City of Plano news | https://www.plano.gov | https://www.plano.gov/RSSFeed.aspx?ModID=1&CID=All-newsflash.xml
+frisco | City of Frisco news | https://www.friscotexas.gov | https://www.friscotexas.gov/RSSFeed.aspx?ModID=1&CID=All-newsflash.xml

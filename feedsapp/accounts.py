@@ -10,7 +10,7 @@ import secrets
 from flask import abort, request, session
 from werkzeug.security import check_password_hash, generate_password_hash
 
-from . import config, db, topics
+from . import areas, config, db, topics
 
 USERNAME = re.compile(r"^[A-Za-z0-9_-]{3,30}$")
 MAX_FAILURES = 10
@@ -97,6 +97,7 @@ def _cookie_prefs():
     return {"feeds": [int(x) for x in p.get("feeds", [])][:MAX_COOKIE_FEEDS],
             "cats": [c for c in p.get("cats", []) if c in config.CATEGORIES],
             "topics": [t for t in p.get("topics", []) if topics.valid(t)],
+            "areas": [a for a in p.get("areas", []) if areas.valid(a)],
             "hidden": [int(x) for x in p.get("hidden", [])][:MAX_HIDDEN],
             "views": p.get("views", [])[:MAX_VIEWS]}
 
@@ -110,11 +111,27 @@ def get_prefs(conn, user):
         "cats": [r[0] for r in conn.execute("SELECT category FROM user_categories WHERE user_id=?", (uid,))],
         "topics": [r[0] for r in conn.execute("SELECT topic FROM user_topics WHERE user_id=?", (uid,))
                    if topics.valid(r[0])],
+        "areas": [r[0] for r in conn.execute("SELECT area FROM user_areas WHERE user_id=? ORDER BY area", (uid,))
+                  if areas.valid(r[0])],
         "hidden": [r[0] for r in conn.execute("SELECT feed_id FROM user_hidden_feeds WHERE user_id=?",
                                               (uid,))],
         "views": [{"id": r["id"], "name": r["name"], "query": r["query"]} for r in conn.execute(
             "SELECT id, name, query FROM saved_views WHERE user_id=? ORDER BY name", (uid,))],
     }
+
+
+def set_areas(conn, user, keys):
+    """Replace the local areas a visitor follows."""
+    keys = [k for k in dict.fromkeys(keys or []) if areas.valid(k)]
+    if not user:
+        p = _cookie_prefs()
+        p["areas"] = keys
+        session["prefs"] = p
+        return
+    conn.execute("DELETE FROM user_areas WHERE user_id=?", (user["id"],))
+    for k in keys:
+        conn.execute("INSERT OR IGNORE INTO user_areas (user_id, area) VALUES (?,?)", (user["id"], k))
+    conn.commit()
 
 
 def set_selection(conn, user, cats=None, feeds=None, feed_scope=None, topic_keys=None):
@@ -238,6 +255,8 @@ def merge_cookie_prefs(conn, user):
         set_selection(conn, user, cats=sorted(set(have["cats"]) | set(p["cats"])))
     if p.get("topics"):
         set_selection(conn, user, topic_keys=sorted(set(have["topics"]) | set(p["topics"])))
+    if p.get("areas"):
+        set_areas(conn, user, sorted(set(have["areas"]) | set(p["areas"])))
     for f in p.get("hidden", []):
         try:
             set_source(conn, user, int(f), "hide")

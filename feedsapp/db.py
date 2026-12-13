@@ -154,6 +154,12 @@ CREATE TABLE IF NOT EXISTS user_topics (
     PRIMARY KEY (user_id, topic)
 );
 -- Sources a user never wants to see, on any list page.
+-- Local news areas a user follows (keys from feedsapp/areas.py).
+CREATE TABLE IF NOT EXISTS user_areas (
+    user_id {big} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    area    TEXT NOT NULL,
+    PRIMARY KEY (user_id, area)
+);
 CREATE TABLE IF NOT EXISTS user_hidden_feeds (
     user_id {big} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     feed_id {big} NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
@@ -332,7 +338,9 @@ def _columns(conn, table):
 ADDED_COLUMNS = [("feeds", "lang", "TEXT NOT NULL DEFAULT ''"),
                  ("items", "lang", "TEXT NOT NULL DEFAULT ''"),
                  ("feeds", "topic", "TEXT"),
-                 ("items", "topic", "TEXT")]
+                 ("items", "topic", "TEXT"),
+                 # Local areas a source covers, as ",dallas,southlake," (see areas.py).
+                 ("feeds", "areas", "TEXT NOT NULL DEFAULT ''")]
 LATE_INDEXES = ["CREATE INDEX IF NOT EXISTS items_lang ON items(lang, sort_key)",
                 "CREATE INDEX IF NOT EXISTS items_topic ON items(topic, sort_key)"]
 

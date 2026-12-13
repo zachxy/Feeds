@@ -9,7 +9,7 @@ from datetime import date, datetime, timezone
 
 from flask import (Flask, abort, g, redirect, render_template, request, session, url_for)
 
-from . import accounts, briefing, briefquiz, browse, config, db, hdate, lang as langs, llm, quiz, reader, speedread, topics
+from . import accounts, areas, briefing, briefquiz, browse, config, db, hdate, lang as langs, llm, quiz, reader, speedread, topics
 from .items import KINDS, SOURCES
 
 log = logging.getLogger(__name__)
@@ -129,6 +129,7 @@ def create_app(db_path=None):
     # plant a javascript: or data: link. Images must be https.
     app.jinja_env.filters["safe_url"] = safe_url
     app.jinja_env.filters["safe_img"] = lambda u: safe_url(u) if str(u or "").strip().lower().startswith("https://") else ""
+    app.jinja_env.globals["AREA_REGIONS"] = areas.regions()
     app.jinja_env.globals.update(NAV=NAV, CATEGORIES=config.CATEGORIES, KINDS=KINDS,
                                  SOURCES=SOURCES, SORTS=browse.SORTS, ZOOMS=[z for z, _ in browse.ZOOMS],
                                  csrf_token=accounts.csrf_token, current_user=accounts.current_user,
@@ -161,7 +162,7 @@ def create_app(db_path=None):
     def csrf():
         session.permanent = True
         if request.method == "POST" and request.endpoint in (
-                "login", "logout", "settings", "views", "range_quiz", "source", "submit"):
+                "login", "logout", "settings", "views", "range_quiz", "source", "submit", "set_areas"):
             accounts.check_csrf()
 
     @app.after_request
@@ -288,7 +289,29 @@ def create_app(db_path=None):
         intro = None
         if name == "satire":
             intro = "Everything on this page is satire: jokes written to look like news. None of it is true reporting."
+        if name == "local":
+            return local_page()
         return list_page(name, fixed_cat=name, intro=intro)
+
+    def local_page():
+        """Local news for the areas the visitor follows (picked here or in
+        settings), one area (?area=), or everything local (?all=1)."""
+        chosen = my_prefs()["areas"]
+        pick = request.args.get("pick") == "1" or (not chosen and not request.args.get("area")
+                                                    and request.args.get("all") != "1")
+        mine = bool(chosen) and not request.args.get("area") and request.args.get("all") != "1"
+        local = {"chosen": chosen, "pick": pick, "showing_mine": mine,
+                 "chosen_labels": [areas.label(k) for k in chosen],
+                 "links": [(k, areas.label(k)) for k in areas.expand(chosen or ["dfw"])]}
+        extra = [areas.where(chosen)] if mine else []
+        keep = {"all": "1"} if request.args.get("all") == "1" else None
+        return list_page("local", fixed_cat="local", extra=extra, keep=keep, local=local)
+
+    @app.route("/areas", methods=["POST"])
+    def set_areas():
+        accounts.set_areas(conn(), accounts.current_user(), request.form.getlist("area"))
+        nxt = safe_url(request.form.get("next", ""))
+        return redirect(nxt if nxt.startswith("/") else "/c/local")
 
     @app.route("/f/<int:feed_id>")
     def feed(feed_id):
@@ -314,7 +337,7 @@ def create_app(db_path=None):
     @app.route("/my")
     def my():
         prefs = my_prefs()
-        if not prefs["feeds"] and not prefs["cats"] and not prefs["topics"]:
+        if not prefs["feeds"] and not prefs["cats"] and not prefs["topics"] and not prefs["areas"]:
             return render_template("my.html", prefs=prefs, empty=True)
         parts, params = [], []
         if prefs["topics"]:
@@ -326,6 +349,10 @@ def create_app(db_path=None):
         if prefs["cats"]:
             parts.append("i.category IN (%s)" % ",".join("?" * len(prefs["cats"])))
             params += prefs["cats"]
+        if prefs["areas"]:
+            s, p = areas.where(prefs["areas"])
+            parts.append(s)
+            params += p
         return list_page("my feed", extra=[("(" + " OR ".join(parts) + ")", params)],
                          template="my.html", prefs=prefs, empty=False)
 

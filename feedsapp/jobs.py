@@ -66,6 +66,12 @@ def run_work(conn, budget=50, ask=None, client=None, brief_ask=None):
     seeded = seeding.auto_seed(conn, deadline)
     if seeded:
         out["seed"] = seeded
+    elif db.get_meta(conn, "seed_pos") == "done":
+        # Local news sources from data/local_sources.txt, a few per run.
+        from . import localnews
+        added, skipped, left = localnews.run(conn, deadline=min(deadline - 30, time.time() + 25))
+        if added or skipped:
+            out["local_sources"] = f"{added} added, {skipped} skipped, {left} left"
     # Items stored before languages were recorded, a few thousand per run.
     # Items stored before topics were recorded, likewise. Both stop after
     # 40 seconds so fetching always gets most of the run.

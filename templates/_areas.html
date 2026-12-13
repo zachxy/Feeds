@@ -1,0 +1,7 @@
+{% macro areas_form(chosen, next_url, button='save areas') %}
+<form method="post" action="/areas"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="next" value="{{ next_url }}">
+{% for rk, rl, places in AREA_REGIONS %}<fieldset><legend><label><input type="checkbox" name="area" value="{{ rk }}"{% if rk in chosen %} checked{% endif %}> <b>{{ rl }}</b></label></legend>
+<p>{% for k, l in places %}<label class="nw"><input type="checkbox" name="area" value="{{ k }}"{% if k in chosen %} checked{% endif %}> {{ l }}</label> {% endfor %}</p></fieldset>
+{% endfor %}<p><input type="submit" value="{{ button }}"></p></form>
+<p class="m">Ticking a whole region includes every place in it and the region-wide outlets. Ticking a place shows only that place's own sources (city hall, schools, local papers).</p>
+{% endmacro %}

@@ -724,3 +724,32 @@ placeholders or clauses built from those is marked `# nosec B608`.
 Not covered: Vercel's and Neon's own settings, denial of service, and a DNS
 answer that changes between the SSRF check and the request (the check runs
 on every redirect hop, which covers the common cases).
+
+## Local news by area
+
+Local sources are listed in `data/local_sources.txt` (one line each: areas,
+name, site, and optionally feed addresses to try first), with the areas
+defined in `feedsapp/areas.py`. It starts with Dallas–Fort Worth: Dallas,
+Fort Worth, Arlington, Southlake, Grapevine, Colleyville, Keller, Plano and
+Frisco.
+
+- **Importing:** the scheduled work imports a few new list lines per run, so
+  a deploy picks the list up on its own. `python scripts/seed_local.py` does
+  them all at once and prints what happened; `--status` only prints, and
+  `--retry` tries skipped sources again. Each source is tagged with its
+  areas and filed under "local". Sources with no feed, or whose robots.txt
+  forbids it, are skipped and shown as such.
+- **Choosing areas:** the local page (/c/local) asks new visitors which areas
+  they want, and then shows only those, with links to each area, "all local
+  news" and "change your areas". The choice is kept in the account or, without
+  one, in the cookie, and can be changed in settings ("local news areas").
+  Followed areas are also part of "my feed".
+- **Regions and places:** ticking "Dallas–Fort Worth (all)" includes every
+  place in it plus region-wide outlets (TV stations, KERA). Ticking a place,
+  such as Southlake, shows only that place's own sources (city hall, school
+  district, local papers and magazines).
+- **Any list:** every list page's "more filters" has an **area** menu
+  (`?area=southlake`).
+
+To add a place, add a row to `AREAS` in `feedsapp/areas.py` and its sources to
+the list file.

@@ -4,7 +4,7 @@
 <h1>settings: what you see</h1>
 {% if msg %}<p><b>{{ msg }}</b> <a href="/my">see my feed</a></p>{% endif %}
 {% if not current_user() %}<p class="m">Not logged in: settings are stored in a cookie on this browser (up to {{ cookie_limit }} sources). <a href="/login">Log in or make an account</a> to keep them anywhere; your choices carry over.</p>{% endif %}
-<p class="m"><a href="/my">My feed</a> shows everything that matches <i>any</i> topic, category or source you tick below. Hidden sources are left out of every list on the site.</p>
+<p class="m"><a href="/my">My feed</a> shows everything that matches <i>any</i> topic, category, local area or source you tick below. Hidden sources are left out of every list on the site.</p>
 
 <h2>1. topics</h2>
 <form method="post" action="/settings"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="topics_form" value="1">
@@ -17,7 +17,10 @@
 <p>{% for c in CATEGORIES %}<label class="nw"><input type="checkbox" name="cat" value="{{ c }}"{% if c in prefs.cats %} checked{% endif %}> {{ c }}</label> {% endfor %}</p>
 <input type="submit" value="save categories"></form>
 
-<h2 id="sources">3. sources</h2>
+<h2 id="areas">3. local news areas</h2>
+{% from "_areas.html" import areas_form %}{{ areas_form(prefs.areas, '/settings#areas') }}
+
+<h2 id="sources">4. sources</h2>
 <form method="get" action="/settings#sources">find a source: <input type="text" name="q" value="{{ q }}" placeholder="bbc, vogue, nasa"> <input type="submit" value="search"></form>
 <p class="m">or list a category: {% for c in CATEGORIES %}<a href="/settings?in={{ c }}#sources">{{ c }}</a> {% endfor %}</p>
 {% if q or scope_cat %}
@@ -30,7 +33,7 @@
 {% endif %}
 {% if prefs.feeds %}<p>In my feed ({{ prefs.feeds|length }}): {% for fid in prefs.feeds %}<a href="/f/{{ fid }}">{{ named.get(fid, '#' ~ fid) }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
 
-<h2 id="hidden">4. hidden sources</h2>
+<h2 id="hidden">5. hidden sources</h2>
 {% if prefs.hidden %}<ul>{% for fid in prefs.hidden %}<li><a href="/f/{{ fid }}">{{ named.get(fid, '#' ~ fid) }}</a> <form class="inl" method="post" action="/source/{{ fid }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="unhide"><input type="hidden" name="next" value="/settings#hidden"><input type="submit" value="show again"></form></li>
 {% endfor %}</ul>{% else %}<p class="m">None. Use "hide" next to any headline, or the hide column above.</p>{% endif %}
 {% endblock %}
