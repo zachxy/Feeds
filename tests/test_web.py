@@ -1,3 +1,4 @@
+import re
 import json
 
 from feedsapp import db
@@ -65,11 +66,13 @@ def test_feed_detail(db_path, conn):
 
 def test_submit(db_path, conn):
     c = make(db_path, conn)
-    r = c.post("/submit", data={"url": "https://new.example/feed", "note": "hi"})
+    assert c.post("/submit", data={"url": "https://new.example/feed"}).status_code == 400   # no CSRF token
+    tok = re.search(r'name="csrf" value="([^"]+)"', c.get("/submit").get_data(as_text=True)).group(1)
+    r = c.post("/submit", data={"csrf": tok, "url": "https://new.example/feed", "note": "hi"})
     assert "review queue" in r.get_data(as_text=True)
-    c.post("/submit", data={"url": "https://new.example/feed"})
+    c.post("/submit", data={"csrf": tok, "url": "https://new.example/feed"})
     assert conn.execute("SELECT COUNT(*) FROM submissions").fetchone()[0] == 1
-    assert "full http" in c.post("/submit", data={"url": "javascript:alert(1)"}).get_data(as_text=True)
+    assert "full http" in c.post("/submit", data={"csrf": tok, "url": "javascript:alert(1)"}).get_data(as_text=True)
 
 
 def test_quiz_flow(db_path, conn):

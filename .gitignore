@@ -8,3 +8,4 @@ data/cache/
 .tools/
 uitest/out/
 uitest/node_modules/
+sectest/out/

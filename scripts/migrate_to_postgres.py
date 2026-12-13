@@ -27,11 +27,11 @@ def main(url, sqlite_path=None):
     db.init(dst)
     for t in TABLES:
         cols = [r[1] for r in src.execute(f"PRAGMA table_info({t})")]
-        if dst.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]:
+        if dst.execute(f"SELECT COUNT(*) FROM {t}").fetchone()[0]:  # table names come from TABLES  # nosec B608
             print(f"{t}: target not empty, skipped")
             continue
         sql = f"INSERT OR IGNORE INTO {t} ({','.join(cols)}) VALUES ({','.join('?' * len(cols))})"
-        cur = src.execute(f"SELECT {','.join(cols)} FROM {t}")
+        cur = src.execute(f"SELECT {','.join(cols)} FROM {t}")  # table names come from TABLES  # nosec B608
         n = 0
         while True:
             rows = cur.fetchmany(BATCH)
@@ -43,7 +43,7 @@ def main(url, sqlite_path=None):
             print(f"\r{t}: {n}", end="", flush=True)
         print(f"\r{t}: {n} rows")
         if "id" in cols:
-            dst.execute(f"SELECT setval(pg_get_serial_sequence('{t}', 'id'), "
+            dst.execute(f"SELECT setval(pg_get_serial_sequence('{t}', 'id'), "  # table names come from TABLES  # nosec B608
                         f"COALESCE((SELECT MAX(id) FROM {t}), 0) + 1, false)")
             dst.commit()
     print("done; set DATABASE_URL in .env to use PostgreSQL")

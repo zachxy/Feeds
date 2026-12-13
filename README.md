@@ -653,3 +653,51 @@ line length, and accessibility (axe-core, WCAG 2.2 AA). It also answers a quiz,
 uses the date form, hides a source, logs in, and follows every internal link.
 Screenshots and `report.txt` go to `uitest/out/`; the exit code is 1 if any
 check fails.
+
+## Security checks (sectest/)
+
+`python sectest/run.py` attacks a local copy of the site and prints a report
+(also saved to `sectest/out/report.txt`); it exits with 1 if anything fails.
+`--quick` skips the two dependency audits, which need the internet. It needs
+`pip install bandit pip-audit` and, for the browser check, the same Node and
+Playwright setup as `uitest/` (`cd uitest && npm install`).
+
+It builds the UI harness's sample database, then plants script and HTML
+payloads in every field outside sources or visitors can set (feed titles,
+headlines, summaries, links, article text, quiz and briefing text,
+suggestions), and checks:
+
+- **Headers and cookies:** a strict Content-Security-Policy with no unsafe
+  script sources, no framing, `nosniff`, no referrer, no server version, and
+  on Vercel HSTS plus `Secure`, `HttpOnly`, `SameSite` session cookies.
+- **CSRF:** every POST route the app has (read from Flask's route list, so new
+  ones are covered automatically) must refuse a missing or forged token. Only
+  the quiz-grading forms, which change nothing, are exempt.
+- **XSS:** no payload appears unescaped on 21 pages or in any of 15 query
+  parameters; no `javascript:`/`data:` links; templates never evaluate
+  `{{ }}` from data. Every page is also loaded in Chromium **with the CSP
+  turned off**, so an escaping bug can't hide behind the CSP.
+- **SQL injection:** 12 classic payloads in 13 parameters on 3 pages: no
+  server errors, no database error text, and search can't be widened.
+- **Open redirects** through `next=` and saved views, **accounts** (slow
+  password hashes, one message for unknown user and wrong password, new
+  session at login, POST-only logout, lockout after 10 failures, minimum
+  password length), the **cron endpoint** (secret only in the header, compared
+  in constant time, looks absent otherwise), **files** (`/.env`, `/feeds.db`,
+  source code) never served, request bodies over 256 KB refused, and no
+  tracebacks on error pages.
+- **SSRF:** the outgoing HTTP client refuses private, loopback, link-local and
+  cloud-metadata addresses (including tricks like `0x7f000001`, `2130706433`,
+  `[::ffff:127.0.0.1]`), non-http schemes, and redirects into any of them.
+- **Code and history:** bandit (medium and high), no template that turns
+  escaping off, no request value formatted into SQL, `.env` and databases
+  git-ignored, a scan of **every commit** for API keys, database passwords
+  and tokens, then pip-audit on `requirements.txt` and npm audit on the
+  harness tools.
+
+SQL that bandit flags but that only formats fixed column names, `?`
+placeholders or clauses built from those is marked `# nosec B608`.
+
+Not covered: Vercel's and Neon's own settings, denial of service, and a DNS
+answer that changes between the SSRF check and the request (the check runs
+on every redirect hop, which covers the common cases).

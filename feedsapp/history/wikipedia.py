@@ -137,7 +137,7 @@ def portal_items(wikitext, y, m, d, page_title):
             "title": text, "link": article_url(target) if target else article_url(page_title),
             "summary": topic, "category": PORTAL_SECTIONS.get(section, "news"),
             "year": y, "month": m, "day": d, "precision": "day",
-            "uniq_key": f"wp:ce:{y:04d}-{m:02d}-{d:02d}:" + hashlib.sha1(text.encode()).hexdigest()[:16],
+            "uniq_key": f"wp:ce:{y:04d}-{m:02d}-{d:02d}:" + hashlib.sha1(text.encode(), usedforsecurity=False).hexdigest()[:16],
         })
     return out
 
@@ -296,7 +296,7 @@ def parse_year_page(wikitext, year, topic=""):
                 "year": year, "month": m_, "day": d_ if m_ else None, "precision": prec,
                 "category": topic_category(topic), "summary": f"Listed on Wikipedia's “{page}”",
                 "date_text": note,
-                "uniq_key": f"wp:year:{page}:" + hashlib.sha1(text.encode()).hexdigest()[:16],
+                "uniq_key": f"wp:year:{page}:" + hashlib.sha1(text.encode(), usedforsecurity=False).hexdigest()[:16],
             })
         bullets.clear()
 

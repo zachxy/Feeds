@@ -29,7 +29,7 @@ current terms before commercial use.
 """
 import os
 import re
-import xml.etree.ElementTree as ET
+import defusedxml.ElementTree as SafeET
 from datetime import date, timedelta
 from urllib.parse import urlencode, urljoin
 
@@ -219,7 +219,7 @@ def gallica_url(day, n):
 
 
 def gallica_records(xml_bytes):
-    root = ET.fromstring(xml_bytes)
+    root = SafeET.fromstring(xml_bytes)
     out = []
     for rec in root.iter("{http://www.loc.gov/zing/srw/}record"):
         dc = {}
@@ -364,7 +364,7 @@ def veridian_url(base, day, n):
 
 
 def veridian_records(xml_bytes, base):
-    root = ET.fromstring(xml_bytes)
+    root = SafeET.fromstring(xml_bytes)
     out = []
     for el in root.iter():
         if el.tag.split("}")[-1] not in ("LogicalSection", "Article", "SearchResult"):

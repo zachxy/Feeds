@@ -157,7 +157,7 @@ def source_rows(conn, content):
         chunk = ids[k:k + 500]
         for r in conn.execute(
                 "SELECT i.id, i.title, i.link, i.source_name, f.title AS feed_title FROM items i"
-                " LEFT JOIN feeds f ON f.id = i.feed_id WHERE i.id IN (%s)" % ",".join("?" * len(chunk)),
+                " LEFT JOIN feeds f ON f.id = i.feed_id WHERE i.id IN (%s)" % ",".join("?" * len(chunk)),  # values are ? parameters  # nosec B608
                 chunk):
             out[r["id"]] = r
     return out

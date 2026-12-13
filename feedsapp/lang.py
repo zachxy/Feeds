@@ -191,7 +191,7 @@ def fill_missing(conn, limit=2000):
     for code, ids in by_lang.items():       # one UPDATE per language, in chunks
         for i in range(0, len(ids), 500):
             chunk = ids[i:i + 500]
-            conn.execute(f"UPDATE items SET lang = ? WHERE id IN ({','.join('?' * len(chunk))})",
+            conn.execute(f"UPDATE items SET lang = ? WHERE id IN ({','.join('?' * len(chunk))})",  # values are ? parameters  # nosec B608
                          (code, *chunk))
     conn.commit()
     return len(rows)

@@ -24,6 +24,23 @@ FEED_SORTS = {
 RECENT_SECONDS = 7 * 86400
 
 
+_SAFE_URL = re.compile(r"^(?:https?://[^\s/?#\\]+[^\s\\]*|/(?![/\\])[^\s\\]*)$", re.I)
+
+
+def safe_url(u):
+    """u if it is an http(s) URL or a site path, else '' (rendered as no link)."""
+    u = str(u or "").strip()
+    return u if _SAFE_URL.match(u) else ""
+
+
+def hide_server_version():
+    """The built-in server (python app.py) names itself and its Python version
+    in every response; say only "feeds". (Vercel uses its own server.)"""
+    from werkzeug.serving import WSGIRequestHandler
+    WSGIRequestHandler.server_version = "feeds"
+    WSGIRequestHandler.sys_version = ""
+
+
 def time_ago(ts, now=None):
     if not ts:
         return "never"
@@ -90,6 +107,11 @@ def create_app(db_path=None):
     app.jinja_env.filters["when"] = when
     app.jinja_env.filters["hdate"] = hdate.format_row
     app.jinja_env.filters["topic_label"] = topics.label
+    # Links and images from feeds and archives are outside data: only
+    # http(s) (or a path on this site) may become an href, so a feed can't
+    # plant a javascript: or data: link. Images must be https.
+    app.jinja_env.filters["safe_url"] = safe_url
+    app.jinja_env.filters["safe_img"] = lambda u: safe_url(u) if str(u or "").strip().lower().startswith("https://") else ""
     app.jinja_env.globals.update(NAV=NAV, CATEGORIES=config.CATEGORIES, KINDS=KINDS,
                                  SOURCES=SOURCES, SORTS=browse.SORTS, ZOOMS=[z for z, _ in browse.ZOOMS],
                                  csrf_token=accounts.csrf_token, current_user=accounts.current_user,
@@ -104,7 +126,8 @@ def create_app(db_path=None):
     c.close()
     app.config.update(SESSION_COOKIE_HTTPONLY=True, SESSION_COOKIE_SAMESITE="Lax",
                       PERMANENT_SESSION_LIFETIME=365 * 86400,
-                      SESSION_COOKIE_SECURE=app.config["SERVERLESS"])   # Vercel is https-only
+                      SESSION_COOKIE_SECURE=app.config["SERVERLESS"],
+                      MAX_CONTENT_LENGTH=256 * 1024)   # every form is a few short fields   # Vercel is https-only
 
     def conn():
         if "conn" not in g:
@@ -121,7 +144,7 @@ def create_app(db_path=None):
     def csrf():
         session.permanent = True
         if request.method == "POST" and request.endpoint in (
-                "login", "logout", "settings", "views", "range_quiz"):
+                "login", "logout", "settings", "views", "range_quiz", "source", "submit"):
             accounts.check_csrf()
 
     @app.after_request
@@ -137,6 +160,8 @@ def create_app(db_path=None):
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
+        if app.config["SERVERLESS"] or request.is_secure:
+            resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
         return resp
 
     # ------------------------------------------------------------ lists
@@ -325,7 +350,7 @@ def create_app(db_path=None):
         direction = "desc" if request.args.get("dir") == "desc" else "asc"
         rows = conn().execute(
             "SELECT f.*, (SELECT COUNT(*) FROM items i WHERE i.feed_id = f.id) AS item_count"
-            f" FROM feeds f ORDER BY {FEED_SORTS[sort]} {direction.upper()}, f.id").fetchall()
+            f" FROM feeds f ORDER BY {FEED_SORTS[sort]} {direction.upper()}, f.id").fetchall()  # values are ? parameters  # nosec B608
         return render_template("feeds.html", feeds=rows, sort=sort, dir=direction)
 
     # ------------------------------------------------------------ quizzes
@@ -597,7 +622,7 @@ def create_app(db_path=None):
         for i in range(0, len(ids), 500):
             chunk = ids[i:i + 500]
             for r in conn().execute("SELECT id, title, url FROM feeds WHERE id IN (%s)"
-                                    % ",".join("?" * len(chunk)), chunk):
+                                    % ",".join("?" * len(chunk)), chunk):  # values are ? parameters  # nosec B608
                 named[r["id"]] = r["title"] or r["url"]
         return render_template("settings.html", prefs=prefs, feeds=feeds, scope_cat=scope_cat, q=q,
                                msg=msg, named=named, topic_counts=topic_counts(),

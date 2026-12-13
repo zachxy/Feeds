@@ -4,6 +4,7 @@ apscheduler>=3.10,<4
 anthropic>=0.80
 python-dotenv>=1.0
 requests>=2.31
+defusedxml>=0.7
 # Only needed if you move to PostgreSQL (DATABASE_URL):
 psycopg[binary]>=3.1
 pytest>=8.0

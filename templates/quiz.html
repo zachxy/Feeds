@@ -27,7 +27,7 @@
 {% if results is not none %}
 {% if results[qi] == q.answer_index %}<span class="ok">right</span>{% elif results[qi] is none %}<span class="bad">no answer</span>{% else %}<span class="bad">wrong</span>{% endif %}
 — {{ q.explanation }}<br>
-<span class="m">sources: {% for s in q.sources %}<a href="{{ s.link }}" rel="noopener nofollow">{{ s.source or s.title }}</a>{{ ', ' if not loop.last }}{% endfor %}</span>
+<span class="m">sources: {% for s in q.sources %}<a href="{{ s.link|safe_url }}" rel="noopener nofollow">{{ s.source or s.title }}</a>{{ ', ' if not loop.last }}{% endfor %}</span>
 {% endif %}
 </fieldset>
 {% endfor %}

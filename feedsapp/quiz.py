@@ -50,7 +50,7 @@ def candidate_items(conn, now, hours):
     # Only feeds whose category came from a source list or a human: a guessed
     # category could hide a satire or opinion feed.
     rows = conn.execute(
-        f"SELECT i.*, f.title AS feed_title FROM items i JOIN feeds f ON f.id = i.feed_id"
+        f"SELECT i.*, f.title AS feed_title FROM items i JOIN feeds f ON f.id = i.feed_id"  # values are ? parameters  # nosec B608
         f" WHERE i.source = 'feed' AND i.category IN ({marks})"
         f" AND i.category NOT IN ('satire','opinion') AND f.category NOT IN ('satire','opinion')"
         f" AND f.needs_review = 0 AND i.published_at >= ? ORDER BY i.published_at DESC",
@@ -368,7 +368,7 @@ RECENT_YEARS = 5   # recent items get the tragedy filter, as in the daily quiz
 def history_candidates(conn, where, params, seed, n=CANDIDATES * 3):
     now_year = hdate.current_year()
     rows = conn.execute(
-        "SELECT i.*, f.title AS feed_title FROM items i LEFT JOIN feeds f ON f.id = i.feed_id"
+        "SELECT i.*, f.title AS feed_title FROM items i LEFT JOIN feeds f ON f.id = i.feed_id"  # values are ? parameters  # nosec B608
         f" WHERE ({where}) AND i.category NOT IN ('satire','opinion')"
         " AND (i.feed_id IS NULL OR (f.needs_review = 0 AND f.category NOT IN ('satire','opinion')))"
         " AND NOT (i.source = 'gdelt' AND i.kind = 'event')"

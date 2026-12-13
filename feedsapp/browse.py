@@ -55,7 +55,7 @@ class Browse:
         self.lang = self.args["lang"].lower() if langs.valid(self.args["lang"].lower()) else ""
         self.topic = self.args["topic"] if topics.valid(self.args["topic"]) else ""
         try:
-            self.page = max(1, int(args.get("page", 1)))
+            self.page = min(10000, max(1, int(args.get("page", 1))))
         except ValueError:
             self.page = 1
         self.lo, self.hi = hdate.MIN_KEY, None
@@ -114,7 +114,7 @@ class Browse:
     def count(self, conn, extra=None):
         """Items matching, counted up to MAX_COUNT + 1 (shown as 1,000+)."""
         w, p = self.where(extra)
-        return conn.execute(f"SELECT COUNT(*) FROM (SELECT 1 FROM items i WHERE {w} LIMIT ?) x",
+        return conn.execute(f"SELECT COUNT(*) FROM (SELECT 1 FROM items i WHERE {w} LIMIT ?) x",  # values are ? parameters  # nosec B608
                             (*p, MAX_COUNT + 1)).fetchone()[0]
 
     def active(self, topic_label=None):
@@ -164,7 +164,7 @@ class Browse:
         o, op = self.order()
         rows = conn.execute(
             "SELECT i.*, f.title AS feed_title FROM items i LEFT JOIN feeds f ON f.id = i.feed_id"
-            f" WHERE {w} ORDER BY {o} LIMIT ? OFFSET ?",
+            f" WHERE {w} ORDER BY {o} LIMIT ? OFFSET ?",  # values are ? parameters  # nosec B608
             (*p, *op, PER_PAGE + 1, (self.page - 1) * PER_PAGE)).fetchall()
         return rows[:PER_PAGE], len(rows) > PER_PAGE
 
@@ -174,9 +174,9 @@ class Browse:
         self.lo, self.hi = hdate.MIN_KEY, hdate.MAX_KEY
         w, p = self.where(extra)
         self.lo, self.hi = saved
-        before = conn.execute(f"SELECT i.* FROM items i WHERE {w} AND i.sort_key < ?"
+        before = conn.execute(f"SELECT i.* FROM items i WHERE {w} AND i.sort_key < ?"  # values are ? parameters  # nosec B608
                               " ORDER BY i.sort_key DESC LIMIT 1", (*p, self.lo)).fetchone()
-        after = conn.execute(f"SELECT i.* FROM items i WHERE {w} AND i.sort_key > ?"
+        after = conn.execute(f"SELECT i.* FROM items i WHERE {w} AND i.sort_key > ?"  # values are ? parameters  # nosec B608
                              " ORDER BY i.sort_key ASC LIMIT 1", (*p, self.hi)).fetchone()
         return before, after
 
@@ -364,7 +364,7 @@ def facet_counts(conn, b, extra=None):
         if conn.dialect == "postgres" and len(menus) > 1:
             cols = ", ".join(f"i.{c}" for _, c in menus)
             sets = ", ".join(f"(i.{c})" for _, c in menus)
-            for r in conn.execute(f"SELECT {cols}, COUNT(*) AS n FROM items i WHERE {w}"
+            for r in conn.execute(f"SELECT {cols}, COUNT(*) AS n FROM items i WHERE {w}"  # values are ? parameters  # nosec B608
                                   f" GROUP BY GROUPING SETS ({sets})", p).fetchall():
                 for m, c in menus:
                     if r[c]:
@@ -373,7 +373,7 @@ def facet_counts(conn, b, extra=None):
         else:
             for m, c in menus:
                 counts[m] = {r["v"]: r["n"] for r in conn.execute(
-                    f"SELECT i.{c} AS v, COUNT(*) AS n FROM items i WHERE {w} GROUP BY i.{c}", p).fetchall()
+                    f"SELECT i.{c} AS v, COUNT(*) AS n FROM items i WHERE {w} GROUP BY i.{c}", p).fetchall()  # values are ? parameters  # nosec B608
                     if r["v"]}
         if len(_facet_cache) > 2000:
             _facet_cache.clear()
@@ -388,7 +388,7 @@ def zoom_counts(conn, b, unit, extra=None, ttl=300):
     if unit in ("months", "days"):
         w += " AND i.month IS NOT NULL" + (" AND i.day IS NOT NULL" if unit == "days" else "")
     order = "ASC" if b.sort in ("old", "far") else "DESC"
-    sql = (f"SELECT {bucket_sql(unit)} AS b, COUNT(*) AS n FROM items i WHERE {w}"
+    sql = (f"SELECT {bucket_sql(unit)} AS b, COUNT(*) AS n FROM items i WHERE {w}"  # values are ? parameters  # nosec B608
            f" GROUP BY 1 ORDER BY 1 {order} LIMIT {MAX_ZOOM_ROWS + 1}")
     key = (sql, tuple(p))
     hit = _zoom_cache.get(key)

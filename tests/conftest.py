@@ -19,6 +19,15 @@ PG_URL = os.environ.get("TEST_DATABASE_URL")
 os.environ["AUTO_SEED"] = "0"     # tests never seed from the network
 
 
+@pytest.fixture(autouse=True)
+def local_test_servers():
+    """Tests serve feeds from 127.0.0.1, which the SSRF guard otherwise blocks."""
+    from feedsapp import polite
+    polite.ALLOW_PRIVATE_FOR_TESTS.update({"127.0.0.1", "localhost"})
+    yield
+    polite.ALLOW_PRIVATE_FOR_TESTS.clear()
+
+
 @pytest.fixture
 def db_path(tmp_path):
     """A fresh database: SQLite file, or a wiped PostgreSQL schema when

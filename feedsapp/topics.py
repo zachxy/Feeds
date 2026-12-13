@@ -216,7 +216,7 @@ def fill_missing(conn, limit=2000):
     for t, ids in by_topic.items():
         for i in range(0, len(ids), 500):
             chunk = ids[i:i + 500]
-            conn.execute(f"UPDATE items SET topic = ? WHERE id IN ({','.join('?' * len(chunk))})",
+            conn.execute(f"UPDATE items SET topic = ? WHERE id IN ({','.join('?' * len(chunk))})",  # values are ? parameters  # nosec B608
                          (t, *chunk))
     conn.commit()
     return len(rows)

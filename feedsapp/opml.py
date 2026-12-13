@@ -3,6 +3,8 @@ import html
 import re
 import xml.etree.ElementTree as ET
 
+import defusedxml.ElementTree as SafeET
+
 from . import categorize, db
 from .dedupe import site_of
 
@@ -14,12 +16,12 @@ def parse_opml(text):
     if isinstance(text, bytes):
         text = text.decode("utf-8", "replace")
     try:
-        root = ET.fromstring(text.encode("utf-8"))
+        root = SafeET.fromstring(text.encode("utf-8"))
     except ET.ParseError:
         # Many hand-made OPML files contain bare '&'. Escape those and retry.
         fixed = re.sub(r"&(?!(?:[a-zA-Z]+|#\d+|#x[0-9a-fA-F]+);)", "&amp;", text)
         try:
-            root = ET.fromstring(fixed.encode("utf-8"))
+            root = SafeET.fromstring(fixed.encode("utf-8"))
         except ET.ParseError:
             return _parse_lenient(text)
     body = root.find("body")
