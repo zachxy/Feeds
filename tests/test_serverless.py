@@ -107,3 +107,22 @@ def test_cron_work_answers_at_time_limit(db_path, conn, monkeypatch):
     t0 = _t.time()
     out = c.post("/cron/work", headers={"Authorization": "Bearer s3cret"}).get_json()
     assert out["partial"] is True and _t.time() - t0 < 2.5
+
+
+def test_briefing_writer_gets_time_after_slow_steps(conn, monkeypatch):
+    """Earlier steps can take most of a third of the run; the writer still runs."""
+    import time as _t
+    from feedsapp import briefing, jobs
+    seen = {}
+    monkeypatch.setattr(jobs, "local_today", lambda: __import__("datetime").datetime(2026, 12, 14, 7))
+    monkeypatch.setattr(jobs.langs, "fill_missing", lambda c, n: (_t.sleep(0.01), 0)[1])
+
+    def fake_make(c, day, ask=None, deadline=None):
+        seen["left"] = deadline - _t.time()
+        return "ok"
+    monkeypatch.setattr(briefing, "make", fake_make)
+    monkeypatch.setattr(jobs.quiz, "generate", lambda *a, **k: None)
+    monkeypatch.setattr(jobs.quiz, "fill_pending", lambda *a, **k: 0)
+    monkeypatch.setattr(jobs.fetcher, "fetch_all", lambda *a, **k: 0)
+    jobs.run_work(conn, budget=240)
+    assert seen["left"] > briefing.CALL_SECONDS

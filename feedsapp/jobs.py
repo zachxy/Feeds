@@ -80,7 +80,11 @@ def run_work(conn, budget=50, ask=None, client=None, brief_ask=None):
     if local_now.hour >= 6:
         day = local_now.date().isoformat()
         if budget >= QUIZ_MIN_BUDGET:
-            out["briefing"] = briefing.make(conn, day, ask=brief_ask, deadline=start_t + budget / 3)
+            # Its own window from now (earlier steps may have used a while),
+            # long enough for one round of calls, never past the run's end.
+            window = max(budget / 3, briefing.CALL_SECONDS + 30)
+            out["briefing"] = briefing.make(conn, day, ask=brief_ask,
+                                            deadline=min(time.time() + window, deadline - 60))
         elif briefing.draft(conn, day):
             out["briefing"] = "drafted (run too short for the AI writer)"
     if budget < QUIZ_MIN_BUDGET:
