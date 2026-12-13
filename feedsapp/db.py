@@ -54,7 +54,7 @@ CREATE TABLE IF NOT EXISTS feeds (
 CREATE TABLE IF NOT EXISTS items (
     id           {pk},
     feed_id      {big} REFERENCES feeds(id) ON DELETE SET NULL,
-    source       TEXT NOT NULL,     -- feed|wayback|gdelt|wikipedia|chronam|wikidata|curated
+    source       TEXT NOT NULL,     -- feed|wayback|gdelt|wikipedia|chronam|wikidata|curated|trove|digitalnz|gallica|europeana|oni|veridian|iarchive
     kind         TEXT NOT NULL,     -- headline|event|archive
     category     TEXT NOT NULL,
     title        TEXT NOT NULL,

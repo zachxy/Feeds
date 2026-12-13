@@ -14,6 +14,13 @@ SOURCES = {
     "chronam": "chronicling america",
     "wikidata": "wikidata",
     "curated": "curated",
+    "trove": "trove",                 # National Library of Australia
+    "digitalnz": "papers past",       # National Library of New Zealand, via DigitalNZ
+    "gallica": "gallica",             # Bibliothèque nationale de France
+    "europeana": "europeana",
+    "oni": "state newspaper archives",       # US state sites on Open ONI
+    "veridian": "state digital newspapers",  # US state sites on Veridian
+    "iarchive": "internet archive",
 }
 KINDS = {"headline": "headline", "event": "event", "archive": "archive page"}
 TITLE_WINDOW = timedelta(days=3)

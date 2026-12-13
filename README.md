@@ -131,6 +131,13 @@ where it came from (`source`) and what it is (`kind`):
 | gdelt | event | most-covered GDELT 1.0 event records, title written from the record's codes | 1979 – 2015-02 |
 | wikipedia | event | one item per listed event on Portal:Current events and "<Year>" / "<Year> in <topic>" pages, linked to the article | ~1994 on (Portal); any year (Year pages) |
 | chronicling america | archive page | newspaper page title + OCR snippet (≤ 300 chars), link to the page scan | 1756 – 1963 (check loc.gov for current coverage) |
+| trove | archive page | Trove (National Library of Australia) article headline + snippet, link to the article | 1803 – 1955 and some later |
+| papers past | archive page | Papers Past (National Library of New Zealand, via DigitalNZ) article headline + snippet | 1839 – 1980s |
+| gallica | archive page | Gallica (Bibliothèque nationale de France) newspaper issue title, link to the scan | 1600s on; French |
+| europeana | archive page | newspaper issues from European national libraries via Europeana | 1600s on; many languages |
+| state newspaper archives | archive page | front pages from US state sites on Open ONI (Oregon, Nebraska, or any `base=`) | varies by state |
+| state digital newspapers | archive page | articles from US state sites on Veridian (California, Colorado, Illinois, or any `base=`) | varies by state |
+| internet archive | archive page | newspaper issues in Internet Archive collections (`collection=newspapers` by default) | varies |
 | wikidata | event | items with "point in time" (P585) or "start time" (P580) and an English Wikipedia article | Big Bang to today |
 | curated | event | 12 deep-time milestones in `data/deep_time.tsv` (Big Bang, Earth, Moon, ...) | 13.8 billion years ago on |
 
@@ -214,6 +221,13 @@ python scripts/backfill.py create wikipedia-current-events start=2004-01
 python scripts/backfill.py create wayback min_gap_days=14
 python scripts/backfill.py create chronicling-america start=1865-01-01 end=1865-12-31 per_day=10
 python scripts/backfill.py create gdelt-articles start=20240101 end=20241231 every=8
+python scripts/backfill.py create trove start=1901-01-01 end=1901-01-31 per_day=20      # needs TROVE_API_KEY
+python scripts/backfill.py create digitalnz start_year=1900 end_year=1900               # needs DIGITALNZ_API_KEY
+python scripts/backfill.py create gallica start=1898-01-01 end=1898-01-31
+python scripts/backfill.py create europeana start_year=1848 end_year=1848               # needs EUROPEANA_API_KEY
+python scripts/backfill.py create oni site=oregon start=1912-04-01 end=1912-04-30
+python scripts/backfill.py create veridian site=california start=1906-04-18 end=1906-04-30
+python scripts/backfill.py create iarchive start=1938-01 end=1938-12
 python scripts/backfill.py create gdelt-events start=1979-01-01 end=1990-12-31
 python scripts/backfill.py run                           # run all pending jobs (one thread each)
 python scripts/backfill.py list                          # state, progress, last message
@@ -491,6 +505,16 @@ short range and look at the results. The assumptions most likely to need a fix:
 - **Chronicling America**: the loc.gov JSON field names (the old
   chroniclingamerica.loc.gov API is supported with `api=legacy`) and the
   current date coverage.
+- **Open newspaper archives** (`feedsapp/history/newspapers.py`): written from
+  each service's documentation without reaching it. Most likely to need a fix:
+  Trove's date query and `X-API-KEY` header, DigitalNZ's collection filter and
+  `Authentication-Token` header, Gallica's SRU query for daily issues,
+  Europeana's `theme=newspaper` and `X-Api-Key` header, Veridian's search
+  parameters and XML element names (the least certain), and the Internet
+  Archive collection name. Keys go in headers, never URLs, so they don't reach
+  job logs. Free keys: Trove (trove.nla.gov.au, "Using the API"), DigitalNZ
+  (digitalnz.org/developers), Europeana (pro.europeana.eu, "Get your API key");
+  put them in `.env` (and in Vercel only if jobs run there).
 - **Wikidata**: year numbering of BCE dates in query results, Julian/Gregorian
   handling, and whether the windowed queries finish within the query timeout.
 - **Wikipedia**: page-structure parsing of Current events and Year pages, which

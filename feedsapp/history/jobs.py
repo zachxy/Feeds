@@ -18,11 +18,12 @@ MAX_CONSECUTIVE_ERRORS = 20
 
 
 def registry():
-    from . import chronam, curated, gdelt, wayback, wikidata, wikipedia
+    from . import chronam, curated, gdelt, newspapers, wayback, wikidata, wikipedia
     return {s.name: s for s in (wayback.WaybackSource, gdelt.GdeltArticlesSource,
                                 gdelt.GdeltEventsSource, wikipedia.PortalSource,
                                 wikipedia.YearPagesSource, chronam.ChronAmSource,
-                                wikidata.WikidataSource, curated.CuratedSource)}
+                                wikidata.WikidataSource, curated.CuratedSource,
+                                *newspapers.SOURCES)}
 
 
 class Source:

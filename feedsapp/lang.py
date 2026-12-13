@@ -30,7 +30,8 @@ NAMES = {
     "zh": "Chinese", UNKNOWN: "unknown",
 }
 
-SOURCE_LANG = {"wikipedia": "en", "wikidata": "en", "curated": "en", "chronam": "en"}
+SOURCE_LANG = {"wikipedia": "en", "wikidata": "en", "curated": "en", "chronam": "en",
+               "trove": "en", "digitalnz": "en", "gallica": "fr", "oni": "en", "veridian": "en"}
 
 _ALIASES = {"iw": "he", "in": "id", "ji": "yi", "nb": "no", "nn": "no", "jp": "ja",
             "cn": "zh", "kr": "ko", "gr": "el", "ua": "uk", "se": "sv", "dk": "da",
