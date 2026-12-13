@@ -10,9 +10,10 @@ body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Ari
 input:not([type=radio]):not([type=checkbox]), select, textarea { font-size: 16px; min-height: 28px; max-width: 100%; }
 header, footer { display: block; }
 .top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 13px; color: #555; }
-.mast { display: block; text-align: center; font: bold 44px/1.1 Georgia, "Times New Roman", serif; color: #111; text-decoration: none; margin: 4px 0 6px; }
+.mast { display: block; text-align: center; font: bold 44px/1.1 Georgia, "Times New Roman", serif; text-decoration: none; margin: 4px 0 6px; }
 .nav { border-top: 3px double #111; border-bottom: 1px solid #111; padding: 5px 0; margin-bottom: 10px; text-align: center;
        font-size: 13px; text-transform: uppercase; letter-spacing: .06em; word-spacing: .5em; }
+.nav a { display: inline-block; padding: 4px 0; }
 .foot { border-top: 3px double #111; margin-top: 16px; padding-top: 6px; font-size: 13px; color: #555; text-align: center; }
 h1, h2, .h { font-family: Georgia, "Times New Roman", serif; }
 h1 { font-size: 24px; margin: 8px 0; }
@@ -23,7 +24,7 @@ ol, ul { padding-left: 2em; margin: 4px 0; }
 li { margin: 3px 0; }
 li.gap, ol.hl, .near { list-style: none; counter-increment: none; padding-left: 0; }
 ol.hl li { margin: 0; padding: 6px 0 7px; border-bottom: 1px solid #eee; break-inside: avoid; }
-.h { font-size: 17px; line-height: 1.3; }
+.h { font-size: 17px; line-height: 1.45; display: inline-block; max-width: 100%; }
 @media (min-width: 900px) { ol.hl { column-count: 2; column-gap: 40px; column-rule: 1px solid #ddd; } }
 .m { color: #666; font-size: 13px; }
 .sat { font-weight: bold; font-size: 12px; letter-spacing: .04em; }
@@ -37,7 +38,7 @@ p { max-width: 45em; }
 .ctl { font-size: 13px; margin: 4px 0; line-height: 1.9; }
 .ctl input[type=text] { width: 7em; }
 .inl { display: inline; }
-.gap { color: #666; font-size: 13px; font-style: italic; }
+.gap { color: #666; font-size: 13px; font-style: italic; column-span: all; }
 .art img { max-width: 100%; height: auto; }
 .art p, .art blockquote, .art pre { max-width: 40em; }
 .art pre { white-space: pre-wrap; }
