@@ -61,6 +61,8 @@ def run_work(conn, budget=50, ask=None, client=None):
     if budget < QUIZ_MIN_BUDGET:
         out["quizzes"] = f"skipped: WORK_BUDGET_SECONDS is under {QUIZ_MIN_BUDGET}"
     else:
+        # Quiz writing stops starting AI calls well before half time: a call
+        # in flight can run past its deadline.
         quiz_deadline = start_t + budget / 2
         now = local_today()
         today = now.date().isoformat()

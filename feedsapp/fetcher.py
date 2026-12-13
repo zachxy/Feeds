@@ -122,10 +122,15 @@ def fetch_one(conn, client, feed):
     return added
 
 
+FEED_MARGIN = 55
+
+
 def fetch_all(conn=None, client=None, workers=8, deadline=None, now=None):
     """Fetch every due feed. Hosts run in parallel; each host's feeds run in
     sequence through the client's per-host rate limit. With a deadline (unix
-    time), no new feed is started in its last 25 seconds; the rest stay due."""
+    time), no new feed is started in its last FEED_MARGIN seconds (a feed can
+    wait out its host's rate limit, then read robots.txt and the feed itself);
+    the rest stay due."""
     own = conn is None
     conn = conn or db.connect()
     client = client or PoliteClient()
@@ -136,7 +141,7 @@ def fetch_all(conn=None, client=None, workers=8, deadline=None, now=None):
     def run_host(feeds):
         total = 0
         for f in feeds:
-            if deadline and time.time() > deadline - 25:
+            if deadline and time.time() > deadline - FEED_MARGIN:
                 break
             try:
                 total += fetch_one(conn, client, f)

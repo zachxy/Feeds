@@ -95,3 +95,15 @@ def test_daily_quiz_carried_on_each_run(conn, monkeypatch):
     assert len(calls) == 5 and all(d == "2026-12-11" and dl for d, dl in calls)
     jobs.run_work(conn, budget=50)
     assert len(calls) == 5                   # too short a run for quizzes
+
+
+def test_cron_work_answers_at_time_limit(db_path, conn, monkeypatch):
+    """A step that overruns still gets an answer back before the host's limit."""
+    import time as _t
+    from feedsapp import jobs
+    c = serverless_client(db_path, monkeypatch)
+    monkeypatch.setenv("WORK_BUDGET_SECONDS", "-14")   # join waits 1 s
+    monkeypatch.setattr(jobs, "run_work", lambda *a, **k: _t.sleep(3) or {"new_items": 1})
+    t0 = _t.time()
+    out = c.post("/cron/work", headers={"Authorization": "Bearer s3cret"}).get_json()
+    assert out["partial"] is True and _t.time() - t0 < 2.5

@@ -495,9 +495,36 @@ def create_app(db_path=None):
         sent = request.headers.get("Authorization", "")
         if not secret or not hmac.compare_digest(sent.encode(), f"Bearer {secret}".encode()):
             abort(404)
+        import threading
         from . import jobs
         budget = float(config.env("WORK_BUDGET_SECONDS", "50"))
-        return jobs.run_work(conn(), budget, ask=app.config["QUIZ_ASK"])
+        # The host kills the whole request at its time limit, so the work
+        # runs in its own thread with its own connection and the answer goes
+        # back at budget + 15 s whatever is still in flight. Every step
+        # commits as it goes, so an unfinished step loses at most its last
+        # feed or question; the next run carries on.
+        result = {}
+
+        def work():
+            c = db.connect(app.config["DB_PATH"])
+            try:
+                result.update(jobs.run_work(c, budget, ask=app.config["QUIZ_ASK"]))
+            except Exception as e:  # report it rather than lose it
+                log.exception("scheduled work failed")
+                result["error"] = f"{type(e).__name__}: {e}"[:300]
+            finally:
+                try:
+                    c.close()
+                except Exception:
+                    pass
+
+        t = threading.Thread(target=work, daemon=True)
+        t.start()
+        t.join(budget + 15)
+        if t.is_alive():
+            return {"partial": True, "note": "time limit reached; the next run carries on",
+                    **result}
+        return result
 
     # ------------------------------------------------------------ misc
 
