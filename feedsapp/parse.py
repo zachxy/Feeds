@@ -92,9 +92,10 @@ def parse_json_feed(body, now=None):
             continue
         raw = it.get("date_published") or it.get("date_modified")
         ts = _iso_ts(raw, now)
+        tags = [str(t) for t in (it.get("tags") or []) if isinstance(t, (str, int))][:10]
         items.append({"title": title, "link": link, "summary": truncate(summary),
                       "published_at": ts, "dated": bool(raw) and ts != now,
-                      "content": content if isinstance(content, str) else ""})
+                      "content": content if isinstance(content, str) else "", "tags": tags})
     return meta, items
 
 
@@ -135,6 +136,8 @@ def parse_feed(body, now=None):
             continue
         struct = e.get("published_parsed") or e.get("updated_parsed")
         ts = _ts(struct, now)
+        tags = [(t.get("term") or t.get("label") or "") for t in (e.get("tags") or [])][:10]
         items.append({"title": title, "link": link, "summary": truncate(summary),
-                      "published_at": ts, "dated": bool(struct) and ts != now, "content": content})
+                      "published_at": ts, "dated": bool(struct) and ts != now, "content": content,
+                      "tags": tags})
     return meta, items

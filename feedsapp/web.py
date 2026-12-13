@@ -8,7 +8,7 @@ from datetime import date, datetime, timezone
 
 from flask import (Flask, abort, g, redirect, render_template, request, session, url_for)
 
-from . import accounts, browse, config, db, hdate, lang as langs, llm, quiz, reader
+from . import accounts, browse, config, db, hdate, lang as langs, llm, quiz, reader, topics
 from .items import KINDS, SOURCES
 
 log = logging.getLogger(__name__)
@@ -85,9 +85,11 @@ def create_app(db_path=None):
     app.jinja_env.filters["ago"] = time_ago
     app.jinja_env.filters["when"] = when
     app.jinja_env.filters["hdate"] = hdate.format_row
+    app.jinja_env.filters["topic_label"] = topics.label
     app.jinja_env.globals.update(NAV=NAV, CATEGORIES=config.CATEGORIES, KINDS=KINDS,
                                  SOURCES=SOURCES, SORTS=browse.SORTS, ZOOMS=[z for z, _ in browse.ZOOMS],
-                                 csrf_token=accounts.csrf_token, current_user=accounts.current_user)
+                                 csrf_token=accounts.csrf_token, current_user=accounts.current_user,
+                                 TOPIC_LABELS=topics.LABELS)
     executor = ThreadPoolExecutor(max_workers=1)
 
     c = db.connect(db_path)
@@ -131,13 +133,28 @@ def create_app(db_path=None):
 
     # ------------------------------------------------------------ lists
 
+    def my_prefs():
+        if "prefs" not in g:
+            g.prefs = accounts.get_prefs(conn(), accounts.current_user())
+        return g.prefs
+
+    app.jinja_env.globals["my_prefs"] = my_prefs
+
+    def hidden_filter(hidden):
+        if not hidden:
+            return []
+        return [("(i.feed_id IS NULL OR i.feed_id NOT IN (%s))" % ",".join("?" * len(hidden)), hidden)]
+
     def list_page(heading, extra=None, fixed_cat=None, keep=None, intro=None, feed=None,
                   template="list.html", **more_ctx):
         b = browse.Browse(request.args, fixed_cat=fixed_cat, keep=keep)
         zoom = request.args.get("zoom")
+        hidden = [] if feed is not None else my_prefs()["hidden"]   # a source's own page shows it
+        extra = list(extra or []) + hidden_filter(hidden)
         ctx = dict(b=b, heading=heading, intro=intro, feed=feed, zoom=None, items=[], more=False,
                    nearest=None, new_seed=random.randrange(1, 2 ** 31), save_query=_save_query(),
-                   languages=languages(), **more_ctx)
+                   languages=languages(), topic_counts=topic_counts(), hidden_count=len(hidden),
+                   **more_ctx)
         if b.errors:
             return render_template(template, **ctx)
         if zoom in dict(browse.ZOOMS):
@@ -160,6 +177,15 @@ def create_app(db_path=None):
             return cached[1]
         out = [(c, langs.name(c), n) for c, n in langs.available(conn())]
         app.config["_LANGS"] = (time.time(), out)
+        return out
+
+    def topic_counts():
+        """[(key, label, count)] for the topic menus, counted every 10 minutes."""
+        cached = app.config.get("_TOPICS")
+        if cached and time.time() - cached[0] < 600:
+            return cached[1]
+        out = [(k, topics.label(k), n) for k, n in topics.available(conn())]
+        app.config["_TOPICS"] = (time.time(), out)
         return out
 
     def _save_query():
@@ -203,11 +229,13 @@ def create_app(db_path=None):
 
     @app.route("/my")
     def my():
-        user = accounts.current_user()
-        prefs = accounts.get_prefs(conn(), user)
-        if not prefs["feeds"] and not prefs["cats"]:
+        prefs = my_prefs()
+        if not prefs["feeds"] and not prefs["cats"] and not prefs["topics"]:
             return render_template("my.html", prefs=prefs, empty=True)
         parts, params = [], []
+        if prefs["topics"]:
+            parts.append("i.topic IN (%s)" % ",".join("?" * len(prefs["topics"])))
+            params += prefs["topics"]
         if prefs["feeds"]:
             parts.append("i.feed_id IN (%s)" % ",".join("?" * len(prefs["feeds"])))
             params += prefs["feeds"]
@@ -453,22 +481,71 @@ def create_app(db_path=None):
         scope_cat = request.values.get("in", "")
         if scope_cat not in config.CATEGORIES:
             scope_cat = ""
+        q = (request.values.get("q") or "").strip()[:80]
         msg = None
         if request.method == "POST":
+            if "topics_form" in request.form:
+                accounts.set_selection(conn(), user, topic_keys=request.form.getlist("topic"))
             if "cats_form" in request.form:
                 accounts.set_selection(conn(), user, cats=request.form.getlist("cat"))
             if "feeds_form" in request.form:
                 shown = [int(x) for x in request.form.getlist("shown") if x.isdigit()]
                 chosen = [int(x) for x in request.form.getlist("feed") if x.isdigit() and int(x) in shown]
                 accounts.set_selection(conn(), user, feeds=chosen, feed_scope=shown)
-            msg = "Saved."
+                hide = {int(x) for x in request.form.getlist("hide") if x.isdigit() and int(x) in shown}
+                had = set(accounts.get_prefs(conn(), user)["hidden"])
+                try:
+                    for f in shown:
+                        if f in hide and f not in had:
+                            accounts.set_source(conn(), user, f, "hide")
+                        elif f not in hide and f in had:
+                            accounts.set_source(conn(), user, f, "unhide")
+                except accounts.AccountError as e:
+                    msg = str(e)
+            msg = msg or "Saved."
         prefs = accounts.get_prefs(conn(), user)
         feeds = []
-        if scope_cat:
-            feeds = conn().execute("SELECT id, title, url, status FROM feeds WHERE category = ?"
-                                   " ORDER BY lower(title)", (scope_cat,)).fetchall()
-        return render_template("settings.html", prefs=prefs, feeds=feeds, scope_cat=scope_cat, msg=msg,
+        if q:
+            like = "%" + q.replace("%", "").replace("_", "") + "%"
+            feeds = conn().execute(
+                "SELECT id, title, url, site_url, category, status FROM feeds"
+                " WHERE lower(title) LIKE lower(?) OR lower(site_url) LIKE lower(?) OR lower(url) LIKE lower(?)"
+                " ORDER BY lower(title) LIMIT 100", (like, like, like)).fetchall()
+        elif scope_cat:
+            feeds = conn().execute("SELECT id, title, url, site_url, category, status FROM feeds"
+                                   " WHERE category = ? ORDER BY lower(title)", (scope_cat,)).fetchall()
+        named = {}
+        ids = sorted(set(prefs["feeds"]) | set(prefs["hidden"]))
+        for i in range(0, len(ids), 500):
+            chunk = ids[i:i + 500]
+            for r in conn().execute("SELECT id, title, url FROM feeds WHERE id IN (%s)"
+                                    % ",".join("?" * len(chunk)), chunk):
+                named[r["id"]] = r["title"] or r["url"]
+        return render_template("settings.html", prefs=prefs, feeds=feeds, scope_cat=scope_cat, q=q,
+                               msg=msg, named=named, topic_counts=topic_counts(),
                                cookie_limit=accounts.MAX_COOKIE_FEEDS)
+
+    def _back(default="/"):
+        nxt = request.values.get("next", "")
+        return nxt if accounts.valid_view_query(nxt) else default
+
+    @app.route("/source/<int:feed_id>", methods=["GET", "POST"])
+    def source(feed_id):
+        """Add a source to my feed, take it out, hide it everywhere or show it
+        again. GET asks first (links on headlines); the form POSTs."""
+        f = conn().execute("SELECT id, title, url, category FROM feeds WHERE id = ?", (feed_id,)).fetchone()
+        if not f:
+            abort(404)
+        action = request.values.get("action", "hide")
+        if action not in ("add", "remove", "hide", "unhide"):
+            abort(400)
+        if request.method == "POST":
+            try:
+                accounts.set_source(conn(), accounts.current_user(), feed_id, action)
+            except accounts.AccountError as e:
+                return render_template("base.html", message=str(e)), 400
+            return redirect(_back(f"/f/{feed_id}"))
+        return render_template("source.html", f=f, action=action, next=_back(""))
 
     @app.route("/views", methods=["POST"])
     def views():

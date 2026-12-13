@@ -1,20 +1,36 @@
 {% extends "base.html" %}
 {% block title %}settings - feeds{% endblock %}
 {% block body %}
-<h1>settings: my feed</h1>
+<h1>settings: what you see</h1>
 {% if msg %}<p><b>{{ msg }}</b> <a href="/my">see my feed</a></p>{% endif %}
-{% if not current_user() %}<p class="m">Not logged in: settings are stored in a cookie on this browser (up to {{ cookie_limit }} feeds). <a href="/login">Log in or make an account</a> to keep them anywhere; your choices carry over.</p>{% endif %}
+{% if not current_user() %}<p class="m">Not logged in: settings are stored in a cookie on this browser (up to {{ cookie_limit }} sources). <a href="/login">Log in or make an account</a> to keep them anywhere; your choices carry over.</p>{% endif %}
+<p class="m"><a href="/my">My feed</a> shows everything that matches <i>any</i> topic, category or source you tick below. Hidden sources are left out of every list on the site.</p>
+
+<h2>1. topics</h2>
+<form method="post" action="/settings"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="topics_form" value="1">
+<p>{% for k, tl, n in topic_counts %}<label><input type="checkbox" name="topic" value="{{ k }}"{% if k in prefs.topics %} checked{% endif %}> {{ tl }} <span class="m">({{ '{:,}'.format(n) }})</span></label><br>{% else %}No topics worked out yet.{% endfor %}</p>
+<input type="submit" value="save topics"></form>
+<p class="m">Topics come from the publisher's own section or tags, else from the headline's words, so some headlines have none.</p>
+
+<h2>2. whole categories</h2>
 <form method="post" action="/settings"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="cats_form" value="1">
-<h2>whole categories</h2>
 <p>{% for c in CATEGORIES %}<label><input type="checkbox" name="cat" value="{{ c }}"{% if c in prefs.cats %} checked{% endif %}> {{ c }}</label> {% endfor %}</p>
 <input type="submit" value="save categories"></form>
-<h2>single feeds</h2>
-<p>Pick a category to list its feeds: {% for c in CATEGORIES %}<a href="/settings?in={{ c }}">{{ c }}</a> {% endfor %}</p>
-{% if scope_cat %}
-<form method="post" action="/settings?in={{ scope_cat }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="feeds_form" value="1">
-<p><b>{{ scope_cat }}</b> ({{ feeds|length }} feeds)</p>
-{% for f in feeds %}<input type="hidden" name="shown" value="{{ f.id }}"><label><input type="checkbox" name="feed" value="{{ f.id }}"{% if f.id in prefs.feeds %} checked{% endif %}> {{ f.title or f.url }}</label>{% if f.status != 'ok' %} <span class="bad">({{ f.status }})</span>{% endif %}<br>
-{% endfor %}
-<p><input type="submit" value="save {{ scope_cat }} feeds"></p></form>
+
+<h2 id="sources">3. sources</h2>
+<form method="get" action="/settings#sources">find a source: <input type="text" name="q" value="{{ q }}" placeholder="bbc, vogue, nasa"> <input type="submit" value="search"></form>
+<p class="m">or list a category: {% for c in CATEGORIES %}<a href="/settings?in={{ c }}#sources">{{ c }}</a> {% endfor %}</p>
+{% if q or scope_cat %}
+<form method="post" action="/settings?{{ 'q=' ~ q|urlencode if q else 'in=' ~ scope_cat }}#sources"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="feeds_form" value="1">
+<p><b>{{ ('"' ~ q ~ '"') if q else scope_cat }}</b>: {{ feeds|length }} source{{ 's' if feeds|length != 1 }}{% if q and feeds|length == 100 %} (first 100){% endif %}</p>
+{% if feeds %}<div class="wrap"><table><tr><th>in my feed</th><th>hide</th><th>source</th></tr>
+{% for f in feeds %}<tr><td><input type="hidden" name="shown" value="{{ f.id }}"><input type="checkbox" name="feed" value="{{ f.id }}"{% if f.id in prefs.feeds %} checked{% endif %} aria-label="add {{ f.title or f.url }}"></td><td><input type="checkbox" name="hide" value="{{ f.id }}"{% if f.id in prefs.hidden %} checked{% endif %} aria-label="hide {{ f.title or f.url }}"></td><td><a href="/f/{{ f.id }}">{{ f.title or f.url }}</a> <span class="m">[{{ f.category }}]{% if f.status != 'ok' %} <span class="bad">({{ f.status }})</span>{% endif %}</span></td></tr>
+{% endfor %}</table></div>
+<p><input type="submit" value="save sources"></p>{% endif %}</form>
 {% endif %}
+{% if prefs.feeds %}<p>In my feed ({{ prefs.feeds|length }}): {% for fid in prefs.feeds %}<a href="/f/{{ fid }}">{{ named.get(fid, '#' ~ fid) }}</a>{{ ', ' if not loop.last }}{% endfor %}</p>{% endif %}
+
+<h2 id="hidden">4. hidden sources</h2>
+{% if prefs.hidden %}<ul>{% for fid in prefs.hidden %}<li><a href="/f/{{ fid }}">{{ named.get(fid, '#' ~ fid) }}</a> <form class="inl" method="post" action="/source/{{ fid }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="unhide"><input type="hidden" name="next" value="/settings#hidden"><input type="submit" value="show again"></form></li>
+{% endfor %}</ul>{% else %}<p class="m">None. Use "hide" next to any headline, or the hide column above.</p>{% endif %}
 {% endblock %}

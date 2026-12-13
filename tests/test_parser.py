@@ -13,7 +13,7 @@ def test_rss_keeps_only_small_fields():
     assert meta["description"] == "Example & news"
     assert len(items) == 2  # the empty item is dropped
     a = items[0]
-    assert set(a) == {"title", "link", "summary", "published_at", "dated", "content"}
+    assert set(a) == {"title", "link", "summary", "published_at", "dated", "content", "tags"}
     assert a["dated"] and items[1]["dated"]
     assert a["title"] == "City council approves new budget"
     assert a["summary"].startswith("The council voted 7-2 on Tuesday")

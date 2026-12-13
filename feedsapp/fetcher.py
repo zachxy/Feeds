@@ -7,7 +7,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import requests
 
-from . import db, items as items_mod, lang as langs, reader
+from . import db, items as items_mod, lang as langs, reader, topics
 from .dedupe import host_of, normalize_url
 from .parse import parse_feed
 from .polite import PoliteClient, RobotsDisallowed
@@ -37,7 +37,12 @@ def due_feeds(conn, now=None):
 def store_items(conn, feed_id, items, source="feed", date_text=""):
     """Insert a feed's items, skipping duplicates. Returns number inserted.
     Items are never deleted: the timeline keeps everything."""
-    feed = conn.execute("SELECT title, category, lang FROM feeds WHERE id = ?", (feed_id,)).fetchone()
+    feed = conn.execute("SELECT title, url, description, category, lang, topic FROM feeds WHERE id = ?",
+                        (feed_id,)).fetchone()
+    feed_topic = feed["topic"]
+    if feed_topic is None:
+        feed_topic = topics.for_feed(feed["title"], feed["url"], feed["description"])
+        conn.execute("UPDATE feeds SET topic = ? WHERE id = ?", (feed_topic, feed_id))
     added = 0
     for it in items[:MAX_ITEMS_PER_FETCH]:
         added += items_mod.add_headline_at(
@@ -45,7 +50,8 @@ def store_items(conn, feed_id, items, source="feed", date_text=""):
             date_text="" if it.get("dated", True) else date_text,
             source=source, category=feed["category"], title=it["title"], link=it["link"],
             summary=it["summary"], source_name=feed["title"], feed_id=feed_id,
-            feed_lang=feed["lang"] or "")
+            feed_lang=feed["lang"] or "",
+            topic=topics.for_item(it["title"], it["summary"], it["link"], it.get("tags"), feed_topic))
         if it.get("content"):
             # The publisher's own full text from the feed, for the reader view.
             row = conn.execute("SELECT id FROM items WHERE uniq_key = ?",

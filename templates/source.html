@@ -1,0 +1,13 @@
+{% extends "base.html" %}
+{% block title %}{{ action }} source - feeds{% endblock %}
+{% block body %}
+{% set name = f.title or f.url %}
+<h1>{{ {'hide': 'Hide', 'unhide': 'Show again', 'add': 'Add to my feed', 'remove': 'Remove from my feed'}[action] }}: {{ name }}</h1>
+<p>{% if action == 'hide' %}Headlines from <a href="/f/{{ f.id }}">{{ name }}</a> won't appear in any list for you. You can show it again from <a href="/settings#hidden">settings</a>.
+{% elif action == 'unhide' %}Headlines from {{ name }} will appear again.
+{% elif action == 'add' %}{{ name }} will be part of <a href="/my">my feed</a>.
+{% else %}{{ name }} will no longer be part of my feed.{% endif %}
+{% if not current_user() %}<span class="m">Kept in a cookie on this browser; <a href="/login">make an account</a> to keep it anywhere.</span>{% endif %}</p>
+<form method="post" action="/source/{{ f.id }}"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="{{ action }}"><input type="hidden" name="next" value="{{ next }}">
+<input type="submit" value="{{ {'hide': 'hide it', 'unhide': 'show it', 'add': 'add it', 'remove': 'remove it'}[action] }}"> <a href="{{ next or '/f/' ~ f.id }}">cancel</a></form>
+{% endblock %}

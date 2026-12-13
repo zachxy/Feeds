@@ -40,6 +40,7 @@ CREATE TABLE IF NOT EXISTS feeds (
     source_list     TEXT NOT NULL DEFAULT '',
     region          TEXT NOT NULL DEFAULT '',
     lang            TEXT NOT NULL DEFAULT '',   -- as the feed declares it (ISO 639-1)
+    topic           TEXT,                       -- section feeds' topic; '' general, NULL not yet set
     status          TEXT NOT NULL DEFAULT 'ok',
     fail_count      INTEGER NOT NULL DEFAULT 0,
     last_error      TEXT NOT NULL DEFAULT '',
@@ -74,7 +75,8 @@ CREATE TABLE IF NOT EXISTS items (
     sort_key     {big} NOT NULL,
     published_at {big},             -- unix seconds, items from feeds/archives only
     fetched_at   {big} NOT NULL,
-    lang         TEXT NOT NULL DEFAULT ''   -- ISO 639-1, 'und' = unknown, '' = not yet set
+    lang         TEXT NOT NULL DEFAULT '',  -- ISO 639-1, 'und' = unknown, '' = not yet set
+    topic        TEXT                       -- see topics.py; '' general, NULL not yet set
 );
 CREATE INDEX IF NOT EXISTS items_sort ON items(sort_key);
 CREATE INDEX IF NOT EXISTS items_ymd ON items(year, month, day);
@@ -137,6 +139,17 @@ CREATE TABLE IF NOT EXISTS user_categories (
     user_id  {big} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     category TEXT NOT NULL,
     PRIMARY KEY (user_id, category)
+);
+CREATE TABLE IF NOT EXISTS user_topics (
+    user_id {big} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    topic   TEXT NOT NULL,
+    PRIMARY KEY (user_id, topic)
+);
+-- Sources a user never wants to see, on any list page.
+CREATE TABLE IF NOT EXISTS user_hidden_feeds (
+    user_id {big} NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    feed_id {big} NOT NULL REFERENCES feeds(id) ON DELETE CASCADE,
+    PRIMARY KEY (user_id, feed_id)
 );
 CREATE TABLE IF NOT EXISTS saved_views (
     id         {pk},
@@ -309,8 +322,11 @@ def _columns(conn, table):
 
 # Columns added after a table was first created: (table, column, definition).
 ADDED_COLUMNS = [("feeds", "lang", "TEXT NOT NULL DEFAULT ''"),
-                 ("items", "lang", "TEXT NOT NULL DEFAULT ''")]
-LATE_INDEXES = ["CREATE INDEX IF NOT EXISTS items_lang ON items(lang, sort_key)"]
+                 ("items", "lang", "TEXT NOT NULL DEFAULT ''"),
+                 ("feeds", "topic", "TEXT"),
+                 ("items", "topic", "TEXT")]
+LATE_INDEXES = ["CREATE INDEX IF NOT EXISTS items_lang ON items(lang, sort_key)",
+                "CREATE INDEX IF NOT EXISTS items_topic ON items(topic, sort_key)"]
 
 
 def init(conn):

@@ -319,10 +319,31 @@ fails, use **Add New → Project** in Vercel and import your fork.
 ## Accounts and "my feed"
 
 `/login` registers or logs in with a username and password (no email). Logged
-in, `/settings` picks the categories and feeds that make up `/my`, and any
-list view can be saved by name ("1960s science, random"). Without an account
-the same choices are kept in a cookie (up to 200 feeds and 50 views) and are
-moved into the account when you register or log in.
+in, `/settings` picks the topics, categories and sources that make up `/my`
+(it shows anything matching any of them), and any list view can be saved by
+name ("1960s science, random"). Without an account the same choices are kept
+in a cookie (up to 200 sources, 300 hidden sources and 50 views) and are moved
+into the account when you register or log in.
+
+**Hiding a source.** Every headline has a "hide" link; a source's own page
+(`/f/<id>`) has "add to my feed", "remove from my feed", "hide everywhere"
+and "show again" buttons. A hidden source is left out of every list on the
+site for that visitor (its own page still shows it). `/settings` finds sources
+by name or address, with "in my feed" and "hide" columns, and lists hidden
+sources with a "show again" button.
+
+### Topics
+
+Finer than categories: politics, world, business & money, tech, science,
+health, environment & climate, sports, entertainment, music, books & culture,
+fashion & beauty, food, travel and gaming (`feedsapp/topics.py`). Each item's
+topic comes, in order, from the feed entry's own tags, the section in the
+article's link (`/politics/`, `/style/`), the feed's topic when it is a
+section feed ("BBC News - Technology"), or words in the headline when they
+point clearly one way; otherwise it has none ("general"). No outside service
+is used. Every list page has a topic menu and a row of topic links
+(`?topic=politics`); items stored before topics existed get one during the
+scheduled runs, a few thousand at a time.
 
 Passwords are hashed (werkzeug, scrypt); a username is locked for 15 minutes
 after 10 failed logins; every form that changes something carries a CSRF token.

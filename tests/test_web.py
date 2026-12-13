@@ -45,7 +45,7 @@ def test_pagination(db_path, conn):
     p1 = c.get("/").get_data(as_text=True)
     assert 'href="?page=2">next' in p1
     p2 = c.get("/?page=2").get_data(as_text=True)
-    assert "next" not in p2 and "prev" in p2
+    assert ">next<" not in p2 and ">prev<" in p2
 
 
 def test_feeds_table_sorting(db_path, conn):
@@ -88,3 +88,42 @@ def test_quiz_flow(db_path, conn):
     assert "Score: 1 / 2" in r and "right" in r and "wrong" in r
     assert "Because the sources say so." in r and "https://news.example/a" in r
     assert c.get("/quiz/2020-01-01").status_code == 404
+
+
+def test_topics_and_hidden_sources(db_path, conn):
+    from feedsapp import topics
+    a = db.upsert_feed(conn, "https://pol.example/politics/rss", "Pol Daily - Politics", category="news")[0]
+    b = db.upsert_feed(conn, "https://style.example/rss", "Style Mag", category="other")[0]
+    now = db.now()
+    store_items(conn, a, [{"title": "Budget vote set for Tuesday", "link": "https://pol.example/x/1",
+                           "summary": "", "published_at": now - 60}])
+    store_items(conn, b, [{"title": "Winter coats to buy", "link": "https://style.example/fashion/coats",
+                           "summary": "", "published_at": now - 120, "tags": ["Fashion"]},
+                          {"title": "Paris runway designer couture show", "link": "https://style.example/a",
+                           "summary": "", "published_at": now - 180}])
+    got = dict(conn.execute("SELECT title, topic FROM items").fetchall())
+    assert got["Budget vote set for Tuesday"] == "politics"          # section feed
+    assert got["Winter coats to buy"] == "fashion"                   # publisher's tag
+    assert got["Paris runway designer couture show"] == "fashion"    # headline words
+    c = make(db_path, conn)
+    page = c.get("/?topic=fashion").get_data(as_text=True)
+    assert "Winter coats" in page and "Budget vote" not in page
+    assert "fashion &amp; beauty" in page                            # topic menu
+    # hide a source: a confirm page, then a POST
+    assert "hide it" in c.get(f"/source/{b}?action=hide&next=/").get_data(as_text=True)
+    import re
+    tok = re.search(r'name="csrf" value="([^"]+)"', c.get("/settings").get_data(as_text=True)).group(1)
+    r = c.post(f"/source/{b}", data={"action": "hide", "next": "/", "csrf": tok})
+    assert r.status_code == 302 and r.headers["Location"].endswith("/")
+    home = c.get("/").get_data(as_text=True)
+    assert "Winter coats" not in home and "Budget vote" in home and "1 source hidden" in home
+    assert "Winter coats" in c.get(f"/f/{b}").get_data(as_text=True)    # its own page still shows it
+    # my feed by topic; settings lists the hidden source
+    c.post("/settings", data={"topics_form": "1", "topic": ["politics", "nope"], "csrf": tok})
+    my = c.get("/my").get_data(as_text=True)
+    assert "Budget vote" in my and "topics: politics" in my
+    s = c.get("/settings?q=style").get_data(as_text=True)
+    assert "Style Mag" in s and 'name="hide" value="%d" checked' % b in s
+    c.post(f"/source/{b}", data={"action": "unhide", "csrf": tok})
+    assert "Winter coats" in c.get("/").get_data(as_text=True)
+    assert topics.valid("politics") and not topics.valid("nope")
