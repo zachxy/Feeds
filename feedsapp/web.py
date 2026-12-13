@@ -137,6 +137,29 @@ def create_app(db_path=None):
                                  csrf_token=accounts.csrf_token, current_user=accounts.current_user,
                                  TOPIC_LABELS=topics.LABELS, topic_label=topics.label,
                                  DATE_LINKS=browse.DATE_LINKS, MAX_COUNT=browse.MAX_COUNT)
+    def today_label():
+        from .jobs import local_today
+        d = local_today()
+        return f"{d:%A}, {d:%B} {d.day}, {d.year}"
+
+    def by_when(entries, sort):
+        """Split a list page's entries into time bands ("This hour", "1–6 hours
+        ago", "1960s"…) for newspaper-style section headings. Random and
+        best-match orders have no time order, so they stay one block."""
+        if sort in ("random", "best"):
+            return [("", list(entries))]
+        now, groups = int(time.time()), []
+        for e in entries:
+            if e[0] != "gap":                    # a gap note stays in the band before it
+                label = speedread.section_for(e[1], now)
+                if not groups or label != groups[-1][0]:
+                    groups.append((label, []))
+            elif not groups:
+                groups.append(("", []))
+            groups[-1][1].append(e)
+        return [(l[:1].upper() + l[1:], es) for l, es in groups]
+
+    app.jinja_env.globals.update(today_label=today_label, by_when=by_when)
     executor = ThreadPoolExecutor(max_workers=1)
 
     c = db.connect(db_path)

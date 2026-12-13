@@ -11,7 +11,7 @@
 {% if nearest %}<ul>{% for label, it, q in nearest %}<li>nearest {{ label }} item: <a href="{{ q }}">{{ it|hdate }}</a> <span class="m">{{ it.title }}</span></li>{% endfor %}</ul>{% endif %}
 {% else %}
 {% if read_url %}<p class="m"><a href="{{ read_url }}">speed-read these headlines</a> (one word at a time; stop on any headline to read the article)</p>{% endif %}
-{{ items_list(items, (b.page - 1) * 100 + 1, show_source=not feed) }}
+{{ items_list(items, (b.page - 1) * 100 + 1, show_source=not feed, sort=b.sort) }}
 {{ pager(b, more) }}
 {% endif %}
 {% endif %}
