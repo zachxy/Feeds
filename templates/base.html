@@ -6,7 +6,10 @@
 <title>{% block title %}feeds{% endblock %}</title>
 <style>
 body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-       background: #fff; color: #000; margin: 8px; font-size: 15px; line-height: 1.35; }
+       background: #fff; color: #000; margin: 8px; font-size: 15px; line-height: 1.35; overflow-wrap: break-word; }
+input:not([type=radio]):not([type=checkbox]), select, textarea { font-size: 16px; min-height: 28px; max-width: 100%; }
+li.gap { list-style: none; counter-increment: none; }
+header, footer { display: block; }
 .hdr { border-bottom: 1px solid #999; padding-bottom: 4px; margin-bottom: 8px; }
 .hdr b { font-size: 17px; }
 .foot { border-top: 1px solid #999; margin-top: 12px; padding-top: 4px; font-size: 13px; color: #555; }
@@ -18,7 +21,7 @@ h1 { font-size: 18px; margin: 6px 0; }
 h2 { font-size: 16px; margin: 10px 0 4px; }
 h3 { font-size: 15px; margin: 8px 0 2px; }
 table { border-collapse: collapse; font-size: 13px; }
-th, td { text-align: left; padding: 2px 8px 2px 0; border-bottom: 1px solid #ddd; vertical-align: top; }
+th, td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid #ddd; vertical-align: top; }
 .wrap { overflow-x: auto; }
 .ok { color: #060; }
 .bad { color: #a00; }
@@ -32,16 +35,21 @@ p { max-width: 45em; }
 .art img { max-width: 100%; height: auto; }
 .art p, .art blockquote, .art pre { max-width: 40em; }
 .art pre { white-space: pre-wrap; }
+.art blockquote { margin: 8px 0 8px 1em; }
+.nw { white-space: nowrap; }
+@media (max-width: 600px) { .ns { display: none; } }
 .near { padding-left: 0; list-style: none; }
 </style>
 {% block head %}{% endblock %}
 </head>
 <body>
-<div class="hdr"><a href="/"><b>feeds</b></a> | <a href="/today">today</a> |
-{% for c in NAV %}<a href="/c/{{ c }}">{{ c }}</a> | {% endfor %}<a href="/quiz">quiz</a> | <a href="/feeds">all feeds</a> | <a href="/about">about</a></div>
-{% block body %}{% if message %}<p>{{ message }}</p>{% endif %}{% endblock %}
-<div class="foot">more: {% for c in CATEGORIES if c not in NAV %}<a href="/c/{{ c }}">{{ c }}</a> {% endfor %}| <a href="/onthisday">on this day</a> | <a href="/my">my feed</a> | <a href="/settings">settings</a> |
+<header class="hdr"><nav aria-label="main"><a href="/"><b>feeds</b></a> | <a href="/today">today</a> |
+{% for c in NAV %}<a href="/c/{{ c }}">{{ c }}</a> | {% endfor %}<a href="/quiz">quiz</a> | <a href="/feeds">all feeds</a> | <a href="/about">about</a></nav></header>
+<main>
+{% block body %}{% if message %}<h1>{{ message }}</h1><p><a href="/">back to the latest headlines</a></p>{% endif %}{% endblock %}
+</main>
+<footer class="foot">more: {% for c in CATEGORIES if c not in NAV %}<a href="/c/{{ c }}">{{ c }}</a> {% endfor %}| <a href="/onthisday">on this day</a> | <a href="/my">my feed</a> | <a href="/settings">settings</a> |
 {% set u = current_user() %}{% if u %}{{ u.username }} <form class="inl" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="submit" value="log out"></form>{% else %}<a href="/login">log in</a>{% endif %}
-| <a href="/status">archive status</a> | <a href="/submit">suggest a feed</a></div>
+| <a href="/status">archive status</a> | <a href="/submit">suggest a feed</a></footer>
 </body>
 </html>

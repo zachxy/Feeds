@@ -574,3 +574,22 @@ vercel.json            Vercel: daily backup run of /cron/work (12:30 UTC, after 
 .github/workflows/     feeds-cron.yml: calls /cron/work every 10 minutes
 tests/                 parser, dedupe, fetch, quiz, web, dates, sources, jobs, archive pages
 ```
+
+## UI/UX checks (uitest/)
+
+`python uitest/run.py` builds a demo database (every category and item kind,
+satire, other languages, very long titles, dead feeds, history back to the Big
+Bang, a reader article, quizzes, a briefing and an account `demo` /
+`demo-password`), starts the app on a spare port with background jobs off, and
+loads 33 pages on a phone (375 px) and a desktop (1280 px) screen. It needs
+Node.js with Playwright, and `npm install` in `uitest/` once (for axe-core).
+
+Each page is checked for: status code, server time, page weight under 200 KB,
+no sideways scrolling, no JavaScript, no images outside articles, CSS under 50
+lines, white background, system font, default link colours, no shadows,
+rounding or animation, one h1 and heading order, text at least 12 px, form
+controls at least 24 px tall, no empty links, satire always labelled, readable
+line length, and accessibility (axe-core, WCAG 2.2 AA). It also answers a quiz,
+uses the date form, hides a source, logs in, and follows every internal link.
+Screenshots and `report.txt` go to `uitest/out/`; the exit code is 1 if any
+check fails.

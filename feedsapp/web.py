@@ -195,7 +195,7 @@ def create_app(db_path=None):
 
     @app.route("/")
     def home():
-        return list_page(None)
+        return list_page("latest")
 
     @app.route("/c/<name>")
     def category(name):

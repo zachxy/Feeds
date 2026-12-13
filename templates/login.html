@@ -7,7 +7,7 @@
 <p><label>username<br><input type="text" name="username" required autocomplete="username"></label></p>
 <p><label>password<br><input type="password" name="password" required autocomplete="current-password"></label></p>
 <p><input type="submit" value="log in"></p></form>
-<h1>make an account</h1>
+<h2>make an account</h2>
 <p class="m">No email needed. Usernames are 3–30 letters, digits, _ or -. Passwords need 8+ characters. There is no password reset, so keep it somewhere safe.</p>
 <form method="post" action="/login"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="hidden" name="action" value="register">
 <p><label>username<br><input type="text" name="username" required autocomplete="username"></label></p>

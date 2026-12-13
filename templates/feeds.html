@@ -2,10 +2,10 @@
 {% block title %}all feeds - feeds{% endblock %}
 {% block body %}
 <h1>all feeds ({{ feeds|length }})</h1>
-{% macro th(key, label) %}<th><a href="?sort={{ key }}&amp;dir={{ 'desc' if sort == key and dir == 'asc' else 'asc' }}">{{ label }}</a>{% if sort == key %} {{ '▲' if dir == 'asc' else '▼' }}{% endif %}</th>{% endmacro %}
-<div class="wrap"><table>
-<tr>{{ th('name', 'name') }}{{ th('site', 'site') }}{{ th('category', 'category') }}{{ th('items', 'items') }}{{ th('updated', 'last updated') }}{{ th('status', 'status') }}</tr>
-{% for f in feeds %}<tr><td><a href="/f/{{ f.id }}">{{ f.title or f.url }}</a></td><td>{% if f.site_url %}<a href="{{ f.site_url }}" rel="noopener nofollow">{{ f.site_url.split('//')[-1].split('/')[0] }}</a>{% endif %}</td><td>{{ f.category }}{% if f.needs_review %}?{% endif %}</td><td>{{ f.item_count }}</td><td>{{ f.last_item_at|ago }}</td><td class="{{ 'ok' if f.status == 'ok' else 'bad' }}">{{ f.status }}</td></tr>
+{% macro th(key, label, cls='') %}<th{% if cls %} class="{{ cls }}"{% endif %}><a href="?sort={{ key }}&amp;dir={{ 'desc' if sort == key and dir == 'asc' else 'asc' }}">{{ label }}</a>{% if sort == key %} {{ '▲' if dir == 'asc' else '▼' }}{% endif %}</th>{% endmacro %}
+<div class="wrap" tabindex="0" role="region" aria-label="all feeds"><table>
+<tr>{{ th('name', 'name') }}{{ th('site', 'site', 'ns') }}{{ th('category', 'category') }}{{ th('items', 'items') }}{{ th('updated', 'updated') }}{{ th('status', 'status') }}</tr>
+{% for f in feeds %}<tr><td><a href="/f/{{ f.id }}">{{ f.title or f.url }}</a></td><td class="ns">{% if f.site_url %}<a href="{{ f.site_url }}" rel="noopener nofollow">{{ f.site_url.split('//')[-1].split('/')[0] }}</a>{% endif %}</td><td>{{ f.category }}{% if f.needs_review %}?{% endif %}</td><td>{{ f.item_count }}</td><td>{{ f.last_item_at|ago }}</td><td class="{{ 'ok' if f.status == 'ok' else 'bad' }}">{{ f.status }}</td></tr>
 {% endfor %}</table></div>
 <p class="m">? = category guessed automatically, awaiting review.</p>
 {% endblock %}

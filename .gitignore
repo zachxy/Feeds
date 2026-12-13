@@ -6,3 +6,5 @@ __pycache__/
 .pytest_cache/
 data/cache/
 .tools/
+uitest/out/
+uitest/node_modules/

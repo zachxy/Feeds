@@ -1,13 +1,13 @@
 <form class="ctl" method="get" action="{{ request.path }}">
 {% for k, v in b.keep.items() %}<input type="hidden" name="{{ k }}" value="{{ v }}">{% endfor %}
-from <input type="text" name="from" value="{{ b.args['from'] }}" placeholder="1865, 500 bce">
-to <input type="text" name="to" value="{{ b.args['to'] }}" placeholder="today">
-<select name="sort">{% for k, label in SORTS %}<option value="{{ k }}"{% if b.sort == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<label>from <input type="text" name="from" value="{{ b.args['from'] }}" placeholder="1865, 500 bce"></label>
+<label>to <input type="text" name="to" value="{{ b.args['to'] }}" placeholder="today"></label>
+<select name="sort" aria-label="sort order">{% for k, label in SORTS %}<option value="{{ k }}"{% if b.sort == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
 {% if b.sort == 'random' %}<input type="hidden" name="seed" value="{{ b.seed }}">{% endif %}
-{% if not b.fixed_cat %}<select name="cat"><option value="">all categories</option>{% for c in CATEGORIES %}<option{% if b.cat == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>{% endif %}
-<select name="topic"><option value="">all topics</option>{% for k, tl, n in topic_counts or [] %}<option value="{{ k }}"{% if b.topic == k %} selected{% endif %}>{{ tl }} ({{ '{:,}'.format(n) }})</option>{% endfor %}</select>
-<select name="type"><option value="">all types</option>{% for k, label in KINDS.items() %}<option value="{{ k }}"{% if b.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
-<select name="lang"><option value="">all languages</option>{% for code, lname, n in languages or [] %}<option value="{{ code }}"{% if b.lang == code %} selected{% endif %}>{{ lname }} ({{ '{:,}'.format(n) }})</option>{% endfor %}{% if b.lang and b.lang not in (languages or [])|map(attribute=0)|list %}<option value="{{ b.lang }}" selected>{{ b.lang }}</option>{% endif %}</select>
+{% if not b.fixed_cat %}<select name="cat" aria-label="category"><option value="">all categories</option>{% for c in CATEGORIES %}<option{% if b.cat == c %} selected{% endif %}>{{ c }}</option>{% endfor %}</select>{% endif %}
+<select name="topic" aria-label="topic"><option value="">all topics</option>{% for k, tl, n in topic_counts or [] %}<option value="{{ k }}"{% if b.topic == k %} selected{% endif %}>{{ tl }} ({{ '{:,}'.format(n) }})</option>{% endfor %}</select>
+<select name="type" aria-label="type"><option value="">all types</option>{% for k, label in KINDS.items() %}<option value="{{ k }}"{% if b.kind == k %} selected{% endif %}>{{ label }}</option>{% endfor %}</select>
+<select name="lang" aria-label="language"><option value="">all languages</option>{% for code, lname, n in languages or [] %}<option value="{{ code }}"{% if b.lang == code %} selected{% endif %}>{{ lname }} ({{ '{:,}'.format(n) }})</option>{% endfor %}{% if b.lang and b.lang not in (languages or [])|map(attribute=0)|list %}<option value="{{ b.lang }}" selected>{{ b.lang }}</option>{% endif %}</select>
 <input type="submit" value="go">
 </form>
 {% if topic_counts %}<div class="ctl">topics: {% if b.topic %}<a href="{{ b.qs(topic=None, page=None) }}">all</a> | {% endif %}{% for k, tl, n in topic_counts %}{% if b.topic == k %}<b>{{ tl }}</b>{% else %}<a href="{{ b.qs(topic=k, page=None) }}">{{ tl }}</a>{% endif %}{{ ' | ' if not loop.last }}{% endfor %}{% if hidden_count %} · {{ hidden_count }} source{{ 's' if hidden_count != 1 }} hidden (<a href="/settings#hidden">change</a>){% endif %}</div>{% endif %}
