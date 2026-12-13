@@ -19,6 +19,7 @@ log = logging.getLogger(__name__)
 KIND = "briefing"
 TARGET = 10
 BLANK = "_____"
+MIN_WORDS = 5          # words left around the blank, so the question says something
 # Never asked about (on top of briefing.TRAGEDY): facts still uncertain.
 AVOID = re.compile(r"\b(war|attack(s|ed)?|injur(ed|y|ies)|wounded|missing|crash(es|ed)?|"
                    r"blast(s)?|explosion(s)?|fire(s)?|flood(s|ing)?|strike(s)? on)\b", re.I)
@@ -107,6 +108,11 @@ def _names(text):
             words = words[:-1]
         if not words:
             continue
+        # "Man City's" -> "Man City"; "Netflix's The Perfect Couple" -> "Netflix"
+        for k, w in enumerate(words):
+            if re.search(r"['’]s$", w):
+                words = words[:k] + [re.sub(r"['’]s$", "", w)]
+                break
         phrase = " ".join(words).rstrip(".’'")
         if len(phrase) < 3:
             continue
@@ -182,13 +188,13 @@ def cloze_question(st, rows, near, far, rnd):
         for m in MONEY.finditer(text):
             ans = m.group(0).strip()
             opts = _money_options(ans, rnd)
-            if opts and _confirmed(ans, rows) >= 2 and len(text.replace(ans, " ").split()) >= 4:
+            if opts and _confirmed(ans, rows) >= 2 and len(text.replace(ans, " ").split()) >= MIN_WORDS:
                 return text.replace(ans, BLANK, 1), ans, opts
         # A name two outlets agree on, written as a name in ordinary text.
         for phrase, at_start in _names(text):
             if phrase not in names or _confirmed(phrase, rows) < 2 or text.count(phrase) > 1:
                 continue
-            if len(text.replace(phrase, " ").split()) < 4:
+            if len(text.replace(phrase, " ").split()) < MIN_WORDS:
                 continue
             n = len(phrase.split())
             wrong = []
