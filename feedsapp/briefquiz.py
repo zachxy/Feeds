@@ -86,7 +86,7 @@ NOT_NAMES = set("""The A An In On At For To Of And But Or As By With From How Wh
 Which After Before Over Under New Big More Most First Last This That These Those It Its He She They
 We You I Is Are Was Were Will Would Can Could May Might Not No Yes Today Watch Live Breaking Video
 Exclusive Update Report Reports Says Said Here There Inside About Just Also Now Then Than Why's
-EPL BREAKING US UK EU UN""".split())
+EPL BREAKING US UK EU UN Share Prize World's Week Weekend Season Episode Part Chapter""".split())
 MONTHS = set("January February March April May June July August September October November December "
              "Monday Tuesday Wednesday Thursday Friday Saturday Sunday".split())
 
@@ -111,6 +111,31 @@ def _names(text):
         if len(phrase) < 3:
             continue
         out.append((phrase, m.start() == 0 or text[:m.start()].strip() == ""))
+    return out
+
+
+def _sentence_case(text):
+    """True for ordinary sentences ("Joshua beat Fury in Cardiff"), false for
+    Title Case Headlines, where every word looks like a name."""
+    words = [w for w in re.findall(r"[A-Za-z][A-Za-z'’]+", text) if len(w) > 3]
+    if len(words) < 4:
+        return False
+    return sum(1 for w in words if w[0].isupper()) / len(words) < 0.8
+
+
+ADJECTIVE = re.compile(r"^[A-Z][a-z]+(ian|ean|ese|ish|ic|i)$")    # Russian, Chinese, British, Israeli
+
+
+def known_names(texts):
+    """Names as they appear mid-sentence in sentence-case text."""
+    out = set()
+    for t in texts:
+        if not _sentence_case(t):
+            continue
+        for phrase, at_start in _names(t):
+            if at_start or (" " not in phrase and ADJECTIVE.match(phrase)):
+                continue
+            out.add(phrase)
     return out
 
 
@@ -139,56 +164,67 @@ def _money_options(answer, rnd):
     return outs[:3]
 
 
-def cloze_question(st, rows, pool, rnd):
-    """One fill-in-the-blank question for a story, or None."""
-    texts = [_clean_title(st["title"])] + [_clean_title(r["title"]) for r in rows]
-    for text in texts:
-        if len(text.split()) < 5 or len(text) > 160:
+def _texts(st, rows):
+    return [_clean_title(st["title"]), *st.get("paragraphs", []),
+            *[_clean_title(r["title"]) for r in rows], *[r["summary"] for r in rows]]
+
+
+def cloze_question(st, rows, near, far, rnd):
+    """One fill-in-the-blank question for a story, or None. `near` and `far`
+    are names from the same section and from the rest of the briefing."""
+    texts = _texts(st, rows)
+    story_text = " ".join(texts).lower()
+    names = known_names(texts)
+    for text in [_clean_title(st["title"])] + [_clean_title(r["title"]) for r in rows]:
+        if len(text) > 160:
             continue
         # A sum of money two outlets agree on.
         for m in MONEY.finditer(text):
             ans = m.group(0).strip()
             opts = _money_options(ans, rnd)
-            if opts and _confirmed(ans, rows) >= 2:
+            if opts and _confirmed(ans, rows) >= 2 and len(text.replace(ans, " ").split()) >= 4:
                 return text.replace(ans, BLANK, 1), ans, opts
-        # A name two outlets agree on, not the headline's first word.
+        # A name two outlets agree on, written as a name in ordinary text.
         for phrase, at_start in _names(text):
-            if at_start or _confirmed(phrase, rows) < 2 or text.count(phrase) > 1:
+            if phrase not in names or _confirmed(phrase, rows) < 2 or text.count(phrase) > 1:
                 continue
-            story_text = " ".join(texts + [r["summary"] for r in rows]).lower()
-            n_words = len(phrase.split())
-            wrong = [p for p in pool if p.lower() not in story_text and p.lower() != phrase.lower()
-                     and abs(len(p.split()) - n_words) <= 1]
-            rnd.shuffle(wrong)
-            wrong = list(dict.fromkeys(wrong))[:3]
-            if len(wrong) == 3:
-                return text.replace(phrase, BLANK, 1), phrase, wrong
+            if len(text.replace(phrase, " ").split()) < 4:
+                continue
+            n = len(phrase.split())
+            wrong = []
+            for pool, spread in ((near, 0), (far, 0), (near, 1), (far, 1)):
+                cands = [p for p in pool if abs(len(p.split()) - n) <= spread
+                         and p.lower() not in story_text and p not in wrong]
+                rnd.shuffle(cands)
+                wrong += cands[:3 - len(wrong)]
+                if len(wrong) == 3:
+                    return text.replace(phrase, BLANK, 1), phrase, wrong
     return None
 
 
 def cloze_questions(conn, content, day):
     rnd = random.Random(f"briefing-{day}")
     chosen = stories(conn, content)
-    # Wrong options come from every story's names, so they are real, current
-    # names, just not this story's.
-    pool = []
+    # Wrong options are real names from the briefing's other quizzable
+    # stories, from the same section first.
+    by_section, section_of = {}, {}
     for sec in content["sections"]:
         for st in sec["stories"][:sec.get("limit", 99)]:
-            for phrase, at_start in _names(_clean_title(st["title"])):
-                pool.append(phrase)
-            for r in _story_rows(conn, st)[:3]:
-                pool.extend(p for p, s in _names(_clean_title(r["title"])) if not s)
-    pool = list(dict.fromkeys(pool))
+            section_of[id(st)] = sec["heading"]
+    for st, rows in chosen:
+        by_section.setdefault(section_of.get(id(st)), set()).update(known_names(_texts(st, rows)))
     out = []
     for st, rows in chosen:
-        got = cloze_question(st, rows, pool, rnd)
+        sec = section_of.get(id(st))
+        near = sorted(by_section.get(sec, set()))
+        far = sorted(set().union(*by_section.values()) - set(near)) if by_section else []
+        got = cloze_question(st, rows, near, far, rnd)
         if not got:
             continue
         text, answer, wrong = got
-        options = [answer] + wrong
         lead = next((r for r in rows if answer.lower() in r["title"].lower()), rows[0] if rows else None)
         expl = (f"{lead['source']} reported: “{lead['title']}”" if lead else f"From the briefing: {st['title']}")
-        q = quiz.shuffle_options({"question": f"Fill in the blank: {text}", "options": options,
+        q = quiz.shuffle_options({"question": f"Fill in the blank: {text}", "options": [answer] + wrong,
                                   "answer_index": 0, "explanation": expl}, f"{day}-{len(out)}")
         q["sources"] = _sources(rows)
         out.append(q)
