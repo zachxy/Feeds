@@ -575,6 +575,17 @@ vercel.json            Vercel: daily backup run of /cron/work (12:30 UTC, after 
 tests/                 parser, dedupe, fetch, quiz, web, dates, sources, jobs, archive pages
 ```
 
+## Speed reading the briefing (/today/read)
+
+`/today/read` (or `/today/<date>/read`) shows the briefing one word at a time
+in a fixed spot, with the letter the eye should rest on in red (RSVP). It pauses
+longer at commas and full stops and between stories. Controls: play/pause
+(space, or tap the word), back and forward a sentence (← →) or a story ([ ]),
+and speed from 150 to 700 words a minute (↑ ↓, remembered in the browser). It
+is the one page that runs JavaScript, because nothing else can time words; its
+inline script is allowed by a per-request nonce, and without JavaScript the page
+links to the normal briefing.
+
 ## UI/UX checks (uitest/)
 
 `python uitest/run.py` builds a demo database (every category and item kind,

@@ -135,6 +135,20 @@ def dates(conn, limit=60):
         "SELECT brief_date FROM briefings ORDER BY brief_date DESC LIMIT ?", (limit,))]
 
 
+def reading_segments(content):
+    """The briefing as plain text, one segment per story, for the speed
+    reader (/today/read): [{"section", "title", "text"}]."""
+    out = []
+    for sec in content["sections"]:
+        for st in sec["stories"][:sec.get("limit") or 99]:
+            parts = [st["title"]] + st["paragraphs"] + st["bullets"]
+            if st.get("say"):
+                parts.append(f"If it comes up: {st['say']}")
+            text = " ".join(p.strip() for p in parts if p.strip())
+            out.append({"section": sec["heading"], "title": st["title"], "text": text})
+    return out
+
+
 def source_rows(conn, content):
     """{item id: row} for every source in the briefing, in one query."""
     ids = sorted({i for sec in content["sections"] for st in sec["stories"] for i in st["sources"]})

@@ -2,6 +2,7 @@
 import logging
 import random
 import re
+import secrets
 import time
 from concurrent.futures import ThreadPoolExecutor
 from datetime import date, datetime, timezone
@@ -124,8 +125,11 @@ def create_app(db_path=None):
         # Article pages show the publisher's own images (https only); no
         # other page loads anything from elsewhere.
         img = " img-src https:;" if request.endpoint == "item" else ""
+        # The speed reader is the one page that runs a script: its own
+        # inline one, allowed by a fresh nonce.
+        script = f" script-src 'nonce-{g.nonce}';" if "nonce" in g else ""
         resp.headers.setdefault("Content-Security-Policy",
-                                "default-src 'none';" + img + " style-src 'unsafe-inline'; form-action 'self'")
+                                "default-src 'none';" + img + script + " style-src 'unsafe-inline'; form-action 'self'")
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")
@@ -382,6 +386,22 @@ def create_app(db_path=None):
                                quiz=briefquiz.summary(conn(), day),
                                sources=briefing.source_rows(conn(), content), stale=stale,
                                pretty_day=f"{d:%A}, {d:%B} {d.day}, {d.year}", written=written)
+
+    @app.route("/today/read")
+    @app.route("/today/<brief_date>/read")
+    def today_read(brief_date=None):
+        """The briefing one word at a time (RSVP speed reading)."""
+        if brief_date is not None and not briefing.DATE_RE.match(brief_date):
+            abort(404)
+        got = briefing.load(conn(), brief_date)
+        if not got:
+            abort(404)
+        day, content, _ = got
+        g.nonce = secrets.token_urlsafe(16)
+        segments = briefing.reading_segments(content)
+        words = sum(len(s["text"].split()) for s in segments)
+        return render_template("read.html", day=day, segments=segments, words=words,
+                               nonce=g.nonce, title=content.get("title") or f"briefing for {day}")
 
     @app.route("/quiz/<quiz_date>", methods=["GET", "POST"])
     def quiz_day(quiz_date):

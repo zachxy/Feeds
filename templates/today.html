@@ -6,6 +6,7 @@
 <p>No briefing yet. One is made each morning at 6:00 from the stories the most outlets covered.</p>
 {% else %}
 <h1>{{ content.title or 'Your daily briefing: ' ~ pretty_day }}</h1>
+<p><a href="/today/{{ day }}/read">speed-read this briefing</a> <span class="m">(one word at a time)</span></p>
 {% if stale %}<p class="m">This is the latest briefing, from {{ day }}; today's isn't ready yet.</p>{% endif %}
 {% if content.intro %}<p class="m">{{ content.intro }}</p>{% elif made_by != 'hand' %}<p class="m">The stories the most outlets covered in the last day and a half, then small talk. No satire or opinion.</p>{% endif %}
 {% set ns = namespace(talk=false) %}

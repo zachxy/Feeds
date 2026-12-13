@@ -1,6 +1,7 @@
 """The daily briefing (/today): saving, sources, the page."""
 import json
 import os
+import re
 
 import pytest
 
@@ -68,6 +69,25 @@ def test_today_page(db_path, conn):
     assert c.get("/today/2026-01-01").status_code == 404
     assert c.get("/today/nope").status_code == 404
     assert 'href="/today">today</a>' in c.get("/").get_data(as_text=True)
+
+
+def test_speed_reader(db_path, conn):
+    c = make(db_path)
+    assert c.get("/today/read").status_code == 404          # no briefing yet
+    briefing.save(conn, "2026-12-13", sample([]))
+    r = c.get("/today/read")
+    page = r.get_data(as_text=True)
+    assert r.status_code == 200 and "speed-read" in page
+    nonce = re.search(r"script-src 'nonce-([^']+)'", r.headers["Content-Security-Policy"]).group(1)
+    assert f'<script nonce="{nonce}">' in page               # only its own script may run
+    data = json.loads(re.search(r'<script type="application/json" id="rd">(.*?)</script>', page, re.S).group(1))
+    assert data[0]["text"] == "Big story. What happened <b>here</b>. one detail"
+    assert data[1]["text"].endswith("If it comes up: Did you see it?")
+    assert "<b>here" not in page                              # JSON is escaped in the page
+    assert c.get("/today/2026-12-13/read").status_code == 200
+    assert c.get("/today/2026-01-01/read").status_code == 404
+    assert 'href="/today/2026-12-13/read"' in c.get("/today").get_data(as_text=True)
+    assert "script-src" not in c.get("/today").headers["Content-Security-Policy"]
 
 
 def test_shipped_briefing_files_are_valid():

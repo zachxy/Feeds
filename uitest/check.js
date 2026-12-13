@@ -43,6 +43,7 @@ const PAGES = [
   ['all feeds sorted', '/feeds?sort=items&dir=desc'],
   ['quiz', '/quiz'],
   ['briefing', '/today'],
+  ['speed reader', '/today/read'],
   ['briefing quiz', '/quiz/briefing'],
   ['history quiz', '/quiz/history'],
   ['range quiz', '/quiz/range'],
@@ -160,7 +161,7 @@ async function checkPage(browser, vpName, name, url, expectStatus = 200) {
   record(name, vpName, 'no outside requests', external.length === 0, external.join(' '));
   const d = await inPage(page);
   record(name, vpName, 'no sideways scroll', d.overflowX <= 0, `${d.overflowX}px too wide`);
-  record(name, vpName, 'no JavaScript', d.scripts === 0, `${d.scripts} script tags`);
+  record(name, vpName, name === 'speed reader' ? 'only the reader script' : 'no JavaScript', name === 'speed reader' ? d.scripts === 2 : d.scripts === 0, `${d.scripts} script tags`);
   record(name, vpName, 'no images (outside articles)', d.images.length === 0 || name === 'reader', d.images.join(' '));
   const cssLines = d.styles.join('\n').split('\n').filter((l) => l.trim()).length;
   record(name, vpName, 'CSS under 50 lines', cssLines <= LIMITS.cssLines && d.extCss === 0, `${cssLines} lines, ${d.extCss} external sheets`);
@@ -228,6 +229,22 @@ async function flows(browser) {
   await Promise.all([page.waitForNavigation(), page.click('form [type=submit] >> nth=0')]);
   const hidden = !(await page.innerText('body')).includes('The Daily Spoof');
   record(f, 'phone', 'hidden source disappears', hidden, 'still listed');
+  // Speed reader: play, words advance, pause, skip a story.
+  await page.goto(BASE + '/today/read');
+  const first = await page.innerText('#rv');
+  await page.click('#bplay');
+  await page.waitForTimeout(1500);
+  const moving = await page.innerText('#rv');
+  const prog = +(await page.getAttribute('#rg', 'value')) || await page.$eval('#rg', (e) => e.value);
+  record(f, 'phone', 'speed reader advances', moving !== first && prog > 2, `word "${moving}", progress ${prog}`);
+  await page.click('#bplay');
+  const paused = await page.$eval('#rg', (e) => e.value);
+  await page.waitForTimeout(800);
+  record(f, 'phone', 'speed reader pauses', paused === await page.$eval('#rg', (e) => e.value), 'kept moving');
+  const s1 = await page.innerText('#rs');
+  await page.click('#bnt');
+  record(f, 'phone', 'speed reader skips a story', (await page.innerText('#rs')) !== s1 && /story 2 of/.test(await page.innerText('#rs')), await page.innerText('#rs'));
+  await page.screenshot({ path: path.join(OUT, 'flow-speed-reader.png'), fullPage: true });
   // Log in with the demo account.
   await page.goto(BASE + '/login');
   const forms = await page.$$('form');
