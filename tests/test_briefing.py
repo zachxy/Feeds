@@ -75,3 +75,92 @@ def test_shipped_briefing_files_are_valid():
     for name in os.listdir(folder):
         with open(os.path.join(folder, name), encoding="utf-8") as f:
             briefing.validate(json.load(f))
+
+
+def seed_news(conn):
+    """Two stories covered by three outlets each, one sports story, one list."""
+    now = db.now()
+    stories = [
+        ("news", "Parliament passes budget after long night of votes", ""),
+        ("news", "Central bank raises interest rates again to fight inflation", ""),
+        ("sports", "City and Chelsea draw six goal thriller at the Etihad", "Haaland scored twice."),
+        ("news", "The best winter coats to buy this week, ranked", ""),
+    ]
+    for n, site in enumerate(["a.example", "b.example", "c.example"]):
+        for cat in ("news", "sports"):
+            f = db.upsert_feed(conn, f"https://{site}/{cat}/rss", f"{site} {cat}", category=cat)[0]
+            items = [{"title": t if n == 0 else f"{t} {['today', 'report'][n - 1]}",
+                      "link": f"https://{site}/{cat}/{k}", "summary": summ, "published_at": now - 600 * k}
+                     for k, (c, t, summ) in enumerate(stories) if c == cat]
+            store_items(conn, f, items)
+    return now
+
+
+def test_draft_picks_covered_stories_without_ai(conn):
+    seed_news(conn)
+    assert briefing.draft(conn, "2026-12-14")
+    assert not briefing.draft(conn, "2026-12-14")               # never twice
+    day, content, made_by = briefing.load(conn)
+    assert made_by == "auto"
+    need = content["sections"][0]
+    titles = " ".join(st["title"] for st in need["stories"])
+    assert "Parliament passes budget" in titles and "interest rates" in titles
+    assert "coats" not in titles                                 # lists aren't news
+    assert all(len(st["sources"]) == 3 for st in need["stories"])
+    sport = [s for s in content["sections"] if s["heading"] == "Sports"]
+    assert sport and "Chelsea" in sport[0]["stories"][0]["title"]
+
+
+def test_ai_writer_rewrites_and_saves_as_it_goes(conn):
+    seed_news(conn)
+    briefing.draft(conn, "2026-12-14")
+    calls = []
+
+    def ask(prompt):
+        calls.append(prompt)
+        assert "Headlines and summaries" in prompt
+        if "interest rates" in prompt:
+            return {"skip": True, "title": "", "paragraphs": [], "bullets": [], "say": ""}
+        return {"skip": False, "title": "Written title.", "paragraphs": ["Written text."],
+                "bullets": ["A detail."], "say": "Did you see that?"}
+
+    status = briefing.write(conn, "2026-12-14", ask=ask)
+    day, content, made_by = briefing.load(conn, "2026-12-14")
+    assert made_by == "ai" and "0 to go" in status
+    need = content["sections"][0]["stories"]
+    assert len(need) == 1 and need[0]["title"] == "Written title."
+    assert need[0]["say"] == ""                                  # no lines for need-to-know
+    sport = content["sections"][1]["stories"][0]
+    assert sport["say"] == "Did you see that?" and sport["written"]
+    assert briefing.write(conn, "2026-12-14", ask=ask) == "nothing to write"
+
+
+def test_no_credit_stops_the_run_and_keeps_the_draft(conn):
+    from feedsapp.llm import LLMError
+    seed_news(conn)
+    briefing.draft(conn, "2026-12-14")
+    calls = []
+
+    def ask(prompt):
+        calls.append(1)
+        raise LLMError("API error 400: Your credit balance is too low")
+
+    status = briefing.write(conn, "2026-12-14", ask=ask)
+    assert "credit balance" in status and len(calls) <= briefing.WORKERS
+    assert briefing.load(conn, "2026-12-14")[2] == "auto"
+
+
+def test_hand_written_briefings_are_kept(conn):
+    seed_news(conn)
+    briefing.save(conn, "2026-12-14", sample([]))
+    assert "nothing to write" in briefing.make(conn, "2026-12-14", ask=lambda p: {})
+    assert briefing.load(conn, "2026-12-14")[2] == "hand"
+
+
+def test_auto_briefing_page(db_path, conn):
+    seed_news(conn)
+    briefing.draft(conn, "2026-12-14")
+    page = make(db_path).get("/today").get_data(as_text=True)
+    assert "Your daily briefing: Monday, December 14, 2026" in page
+    assert "Parliament passes budget" in page and "<h2>Small talk</h2>" in page and "<h3>Sports</h3>" in page
+    assert "Picked automatically" in page

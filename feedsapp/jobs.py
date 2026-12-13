@@ -6,7 +6,7 @@ from zoneinfo import ZoneInfo
 
 from apscheduler.schedulers.background import BackgroundScheduler
 
-from . import config, db, fetcher, lang as langs, quiz, topics
+from . import briefing, config, db, fetcher, lang as langs, quiz, topics
 
 log = logging.getLogger(__name__)
 
@@ -19,6 +19,14 @@ def run_fetch(db_path=None):
         while topics.fill_missing(conn, 5000):
             pass
         fetcher.fetch_all(conn)
+    finally:
+        conn.close()
+
+
+def run_briefing(db_path=None):
+    conn = db.connect(db_path)
+    try:
+        log.info("briefing: %s", briefing.make(conn, local_today().date().isoformat()))
     finally:
         conn.close()
 
@@ -42,7 +50,7 @@ def local_today():
 QUIZ_MIN_BUDGET = 90    # a run needs this long to write any questions at all
 
 
-def run_work(conn, budget=50, ask=None, client=None):
+def run_work(conn, budget=50, ask=None, client=None, brief_ask=None):
     """One scheduled run on a serverless host, called through /cron/work
     every few minutes. Within `budget` seconds it seeds an empty database,
     writes quizzes (today's news quiz once it is past 6:00 local time, this
@@ -66,6 +74,15 @@ def run_work(conn, budget=50, ask=None, client=None):
     done = sum(topics.fill_missing(conn, 2000) for _ in range(5) if time.time() < fill_until)
     if done:
         out["topics_set"] = done
+    # Today's briefing first: drafted at once from the outlets' own words,
+    # then rewritten by the AI writer in the first third of a long enough run.
+    local_now = local_today()
+    if local_now.hour >= 6:
+        day = local_now.date().isoformat()
+        if budget >= QUIZ_MIN_BUDGET:
+            out["briefing"] = briefing.make(conn, day, ask=brief_ask, deadline=start_t + budget / 3)
+        elif briefing.draft(conn, day):
+            out["briefing"] = "drafted (run too short for the AI writer)"
     if budget < QUIZ_MIN_BUDGET:
         out["quizzes"] = f"skipped: WORK_BUDGET_SECONDS is under {QUIZ_MIN_BUDGET}"
     else:
@@ -102,6 +119,11 @@ def start(db_path=None):
                   next_run_time=datetime.now(sched.timezone) + timedelta(seconds=5))
     sched.add_job(run_quiz, "cron", hour=6, minute=0, args=[db_path], id="quiz",
                   max_instances=1, coalesce=True, misfire_grace_time=6 * 3600)
+    sched.add_job(run_briefing, "cron", hour=6, minute=0, args=[db_path], id="briefing",
+                  max_instances=1, coalesce=True, misfire_grace_time=12 * 3600)
+    # Unwritten briefing stories (a failed or cut-off call) are tried again.
+    sched.add_job(run_briefing, "cron", hour="7-20", minute=30, args=[db_path], id="briefing-retry",
+                  max_instances=1, coalesce=True)
     # Catch up if the server was down at 6:00: once the first fetch has had time to run.
     now = datetime.now(sched.timezone)
     if now.hour >= 6:
@@ -115,6 +137,8 @@ def start(db_path=None):
         if missing:
             sched.add_job(run_quiz, "date", run_date=now + timedelta(minutes=20),
                           args=[db_path], id="quiz-catchup")
+        sched.add_job(run_briefing, "date", run_date=now + timedelta(minutes=20),
+                      args=[db_path], id="briefing-catchup")
     sched.start()
     log.info("scheduler started (tz=%s)", sched.timezone)
     return sched

@@ -2,6 +2,7 @@
 
     python scripts/briefing.py load data/briefings/2026-12-13.json   # date from the file name
     python scripts/briefing.py load FILE --date 2026-12-13
+    python scripts/briefing.py make [2026-12-13]     # pick today's stories now (and AI-write them if set up)
     python scripts/briefing.py list
     python scripts/briefing.py delete 2026-12-13
 
@@ -33,6 +34,11 @@ def main(argv):
         print(f"saved the briefing for {day}")
         for m in missing:
             print(f"  source not found: {m}")
+        return 0
+    if argv[0] == "make":
+        from feedsapp.jobs import local_today
+        day = argv[1] if len(argv) > 1 else local_today().date().isoformat()
+        print(day, briefing.make(conn, day))
         return 0
     if argv[0] == "delete" and len(argv) == 2:
         conn.execute("DELETE FROM briefings WHERE brief_date = ?", (argv[1],))

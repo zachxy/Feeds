@@ -376,8 +376,11 @@ def create_app(db_path=None):
             return render_template("today.html", day=None, content=None, past=past)
         day, content, made_by = got
         stale = brief_date is None and day < local_date().isoformat()
+        d = date.fromisoformat(day)
+        written = sum(1 for sec in content["sections"] for st in sec["stories"] if st.get("written"))
         return render_template("today.html", day=day, content=content, made_by=made_by, past=past,
-                               sources=briefing.source_rows(conn(), content), stale=stale)
+                               sources=briefing.source_rows(conn(), content), stale=stale,
+                               pretty_day=f"{d:%A}, {d:%B} {d.day}, {d.year}", written=written)
 
     @app.route("/quiz/<quiz_date>", methods=["GET", "POST"])
     def quiz_day(quiz_date):

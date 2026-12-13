@@ -359,8 +359,26 @@ came from. For now briefings are written by hand as JSON files in
     python scripts/briefing.py load data/briefings/2026-12-13.json
 
 Sources are item ids or text from a headline's title; satire and opinion are
-never kept as sources. An AI-written version can later save into the same
-table with `made_by='ai'`.
+never kept as sources.
+
+**Made automatically each morning.** After 6:00 local time (`TZ_NAME`) the
+scheduled job drafts the day's briefing, unless one was written by hand:
+
+- *need to know*: the 7 stories covered by the most separate outlets in the
+  last 36 hours, in news topics (politics, world, business, health,
+  environment, science, or none);
+- *small talk*: sports (4), music, film & TV and tech (2 each), fashion and
+  food (1 each), never about deaths, attacks or disasters;
+- lists, guides, shopping and live blogs are left out, as are satire,
+  opinion and feeds whose category is still a guess.
+
+The draft uses the outlets' own headlines and summaries, so it works without
+an API key. With the Claude API set up, each story is then rewritten into a
+short summary with extra details (injuries, what's next) and, for small talk,
+an "if it comes up" line, using only the stored text. Stories are written a
+few at a time and saved as they go; anything left unwritten (a time limit, a
+failed call, no API credit) is tried again by later runs that day. `python
+scripts/briefing.py make` does the same by hand.
 
 ## History quizzes
 
