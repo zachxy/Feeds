@@ -55,11 +55,11 @@ def test_precision_and_tags_are_shown(db_path, conn):
     seed(conn)
     html = page(client(db_path), "/?from=all+time")
     line = lambda t: next(l for l in html.splitlines() if t in l)   # noqa: E731
-    assert "Mar 4, 1865" in line("second term") and "[event]" in line("second term")
-    assert "[archive page]" in line("printed in the paper")
-    assert "] 490 BCE · <a" in line("Marathon")
+    assert "Mar 4, 1865" in line("second term") and '<span class="chip">event</span>' in line("second term")
+    assert '<span class="chip">archive page</span>' in line("printed in the paper")
+    assert '<span class="w">490 BCE</span>' in line("Marathon")
     assert "13.8 billion years ago" in line("Big Bang")
-    assert "[satire]" in line("Moon is cheese")
+    assert '<span class="sat">satire</span>' in line("Moon is cheese")
     assert "chronicling america" in line("printed in the paper")
     assert "future" not in html          # no explicit 'to' → stops at today
 

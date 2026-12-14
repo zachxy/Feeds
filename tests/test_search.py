@@ -38,7 +38,7 @@ def seed(conn):
 
 
 def titles(html):
-    return re.findall(r'<li>(?:<span class="sat">\[satire\]</span> )?<a class="h" href="/i/\d+"[^>]*>([^<]+)</a>', html)
+    return re.findall(r'<li><span class="w">.*?</span><div>(?:<span class="sat">satire</span>)?<a class="h" href="/i/\d+[^"]*"[^>]*>([^<]+)</a>', html)
 
 
 def test_search_pages(db_path, conn):

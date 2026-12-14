@@ -120,7 +120,7 @@ def test_language_filter_page(db_path, conn):
     html = c.get("/?lang=es&from=2020&to=2020").get_data(as_text=True)
     assert "pensiones" in html and "Council approves" not in html
     assert '<option value="es" selected>Spanish (1)</option>' in html
-    assert 'lang="es"' in html and "[es]" in html
+    assert 'lang="es"' in html and "<span>es</span>" in html
     html = c.get("/?from=2020&to=2020").get_data(as_text=True)
     assert "pensiones" in html and "Council approves" in html
     assert c.get("/?lang=<script>").status_code == 200

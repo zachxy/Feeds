@@ -5,58 +5,62 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>{% block title %}feeds{% endblock %}</title>
 <style>
-body { font-family: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif; background: #fff; color: #111;
-       margin: 0 auto; padding: 8px 12px; max-width: 66rem; font-size: 15px; line-height: 1.4; overflow-wrap: break-word; }
-input:not([type=radio]):not([type=checkbox]), select, textarea { font-size: 16px; min-height: 28px; max-width: 100%; }
-header, footer { display: block; }
-.top { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 12px; font-size: 13px; color: #555; }
-.mast { display: block; text-align: center; font: bold 44px/1.1 Georgia, "Times New Roman", serif; text-decoration: none; margin: 4px 0 6px; }
-.nav { border-top: 3px double #111; border-bottom: 1px solid #111; padding: 5px 0; margin-bottom: 10px; text-align: center;
-       font-size: 13px; text-transform: uppercase; letter-spacing: .06em; word-spacing: .5em; }
-.nav a { display: inline-block; padding: 4px 0; }
-.foot { border-top: 3px double #111; margin-top: 16px; padding-top: 6px; font-size: 13px; color: #555; text-align: center; }
-h1, h2, .h { font-family: Georgia, "Times New Roman", serif; }
-h1 { font-size: 24px; margin: 8px 0; }
-h2 { font-size: 19px; margin: 12px 0 4px; }
-h3 { font-size: 15px; margin: 8px 0 2px; }
-.sec { border-bottom: 1px solid #111; padding-bottom: 3px; margin-top: 16px; }
-ol, ul { padding-left: 2em; margin: 4px 0; }
+@font-face { font-family: "Inter"; src: url(/static/fonts/inter-latin.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: "Source Serif 4"; src: url(/static/fonts/source-serif-4-latin.woff2) format("woff2"); font-weight: 200 900; font-display: swap; }
+body { margin: 0; background: #f3f5f3; color: #24302b; font: 15px/1.5 Inter, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; overflow-wrap: break-word; }
+.page { max-width: 46rem; margin: 0 auto; padding: 24px 18px 32px; }
+a { color: #2f5d4e; } a:visited { color: #5b4f7a; }
+input:not([type=radio]):not([type=checkbox]), select, textarea { font: 16px Inter, system-ui, sans-serif; min-height: 28px; max-width: 100%; box-sizing: border-box; padding: 5px 12px; border: 1px solid #cfd8d3; border-radius: 999px; background: #fff; color: #24302b; }
+textarea { border-radius: 10px; }
+button, input[type=submit] { font: 500 14px Inter, system-ui, sans-serif; padding: 6px 16px; border: 1px solid #cfd8d3; border-radius: 999px; background: #fff; color: #24302b; }
+.top { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 6px 16px; font-size: 13px; color: #5d6b64; }
+.mast, .mast:visited { font: 600 30px/1.2 "Source Serif 4", Georgia, serif; color: #24302b; text-decoration: none; }
+.nav { display: flex; flex-wrap: wrap; gap: 0 22px; margin: 10px 0 18px; border-bottom: 1px solid #dfe5e1; font-size: 14px; }
+.nav a, .nav a:visited { color: #5d6b64; text-decoration: none; padding: 8px 0; }
+.nav a.on { color: #24302b; font-weight: 600; border-bottom: 2px solid #2f5d4e; }
+.foot { margin-top: 32px; padding-top: 14px; border-top: 1px solid #dfe5e1; font-size: 13px; color: #5d6b64; display: flex; flex-wrap: wrap; gap: 6px 18px; }
+.foot a, .foot a:visited, .ml a, .ml a:visited { color: #5d6b64; }
+h1 { font: 600 26px/1.25 "Source Serif 4", Georgia, serif; margin: 6px 0 10px; }
+h2 { font: 600 19px/1.3 "Source Serif 4", Georgia, serif; margin: 18px 0 6px; }
+h3 { font-size: 15px; margin: 10px 0 2px; }
+.sec { font: 600 12px/1.4 Inter, system-ui, sans-serif; letter-spacing: .12em; text-transform: uppercase; color: #5d6b64; margin: 28px 0 2px; }
+ol, ul { padding-left: 1.5em; margin: 4px 0; }
 li { margin: 3px 0; }
-li.gap, ol.hl, .near { list-style: none; counter-increment: none; padding-left: 0; }
-ol.hl li { margin: 0; padding: 6px 0 7px; border-bottom: 1px solid #eee; break-inside: avoid; }
-.h { font-size: 17px; line-height: 1.45; display: inline-block; max-width: 100%; }
-@media (min-width: 900px) { ol.hl { column-count: 2; column-gap: 40px; column-rule: 1px solid #ddd; } }
-.m { color: #666; font-size: 13px; }
-.sat { font-weight: bold; font-size: 12px; letter-spacing: .04em; }
+li.gap, ol.hl, .near { list-style: none; padding-left: 0; }
+ol.hl li { margin: 0; padding: 14px 0; border-bottom: 1px solid #dfe5e1; }
+@media (min-width: 600px) { ol.hl li:not(.gap) { display: grid; grid-template-columns: 6.5rem minmax(0, 1fr); column-gap: 20px; } }
+.w { display: block; font-size: 13px; color: #5d6b64; padding-top: 4px; font-variant-numeric: tabular-nums; }
+.h { font: 400 20px/1.35 "Source Serif 4", Georgia, serif; text-decoration: none; display: inline-block; max-width: 100%; }
+.ml { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin-top: 4px; }
+.m { color: #5d6b64; font-size: 13px; }
+.chip, .chip:visited, .ml a.chip { display: inline-block; font-size: 12px; padding: 1px 9px; border-radius: 999px; background: #e6eee9; color: #3c5a4e; text-decoration: none; }
+.sat { display: inline-block; font-size: 12px; font-weight: 600; letter-spacing: .05em; text-transform: uppercase; padding: 1px 8px; border-radius: 999px; background: #fbeedd; color: #8a4b12; margin-right: 8px; vertical-align: 2px; }
 table { border-collapse: collapse; font-size: 13px; }
-th, td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid #ddd; vertical-align: top; }
-.wrap { overflow-x: auto; }
-.ok { color: #060; } .bad { color: #a00; }
+th, td { text-align: left; padding: 6px 10px 6px 0; border-bottom: 1px solid #dfe5e1; vertical-align: top; }
+.ok { color: #2f6b3a; } .bad { color: #a02a1a; }
 fieldset { border: 0; padding: 0; margin: 0 0 10px; }
-.hp { display: none; }
 p { max-width: 45em; }
-.ctl { font-size: 13px; margin: 4px 0; line-height: 1.9; }
+.ctl { font-size: 13px; margin: 6px 0; line-height: 2.2; }
 .ctl input[type=text] { width: 7em; }
-.inl { display: inline; }
-.gap { color: #666; font-size: 13px; font-style: italic; column-span: all; }
-.art img { max-width: 100%; height: auto; }
-.art p, .art blockquote, .art pre { max-width: 40em; }
-.art pre { white-space: pre-wrap; }
-.art blockquote { margin: 8px 0 8px 1em; }
-.nw { white-space: nowrap; }
-@media (max-width: 600px) { .ns { display: none; } .mast { font-size: 34px; } }
+.gap { color: #5d6b64; font-size: 13px; font-style: italic; padding: 10px 0; }
+.art img { max-width: 100%; height: auto; } .art pre { white-space: pre-wrap; }
+.art p, .art blockquote, .art pre { max-width: 40em; } .art blockquote { margin: 8px 0 8px 1em; }
+.nw { white-space: nowrap; } .wrap { overflow-x: auto; } .inl { display: inline; } .hp { display: none; }
+@media (max-width: 600px) { .ns { display: none; } .mast { font-size: 26px; } }
 </style>
 {% block head %}{% endblock %}
 </head>
 <body>
-<header class="hdr"><div class="top"><span>{{ today_label() }}</span><span><a href="/my">my feed</a> · <a href="/settings">settings</a> ·
-{% set u = current_user() %}{% if u %}{{ u.username }} <form class="inl" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="submit" value="log out"></form>{% else %}<a href="/login">log in</a>{% endif %}</span></div>
-<a class="mast" href="/">feeds</a>
-<nav class="nav" aria-label="main"><a href="/today">today</a>
-{% for c in NAV %}<a href="/c/{{ c }}">{{ c }}</a> {% endfor %}<a href="/quiz">quiz</a> <a href="/feeds">all feeds</a> <a href="/about">about</a></nav></header>
+<div class="page">
+<header class="hdr"><div class="top"><a class="mast" href="/">feeds</a><span>{{ today_label() }}</span></div>
+{% set here = request.path %}<nav class="nav" aria-label="main"><a href="/today"{% if here.startswith('/today') %} class="on"{% endif %}>Today</a>
+{% for c in NAV %}<a href="/c/{{ c }}"{% if here == '/c/' ~ c %} class="on"{% endif %}>{{ c|capitalize }}</a> {% endfor %}<a href="/quiz"{% if here.startswith('/quiz') %} class="on"{% endif %}>Quiz</a> <a href="/feeds"{% if here.startswith('/feeds') %} class="on"{% endif %}>All feeds</a> <a href="/about"{% if here == '/about' %} class="on"{% endif %}>About</a></nav></header>
 <main>
 {% block body %}{% if message %}<h1>{{ message }}</h1><p><a href="/">back to the latest headlines</a></p>{% endif %}{% endblock %}
 </main>
-<footer class="foot">more: {% for c in CATEGORIES if c not in NAV %}<a href="/c/{{ c }}">{{ c }}</a> {% endfor %}| <a href="/onthisday">on this day</a> | <a href="/status">archive status</a> | <a href="/submit">suggest a feed</a></footer>
+<footer class="foot">{% for c in CATEGORIES if c not in NAV %}<a href="/c/{{ c }}">{{ c|capitalize }}</a> {% endfor %}<a href="/onthisday">On this day</a> <a href="/my">My feed</a> <a href="/settings">Settings</a>
+{% set u = current_user() %}{% if u %}<span>{{ u.username }} <form class="inl" method="post" action="/logout"><input type="hidden" name="csrf" value="{{ csrf_token() }}"><input type="submit" value="log out"></form></span>{% else %}<a href="/login">Log in</a>{% endif %}
+<a href="/status">Archive status</a> <a href="/submit">Suggest a feed</a></footer>
+</div>
 </body>
 </html>

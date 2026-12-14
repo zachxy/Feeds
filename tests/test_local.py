@@ -117,7 +117,7 @@ def test_french_local_page_and_translation(db_path, conn, monkeypatch):
     assert "col de Menté" in page                                   # translations are opt-in
     c.post("/prefs/translate", data={"csrf": tok, "on": "1"})
     page = c.get("/c/local").get_data(as_text=True)
-    assert "EN:Fermeture de la route du col de Menté" in page and "[translated from fr]" in page
+    assert "EN:Fermeture de la route du col de Menté" in page and "translated from fr" in page
     # An article on request, then shown as a machine translation.
     iid = conn.execute("SELECT id FROM items WHERE title LIKE 'Travaux%'").fetchone()[0]
     assert c.post(f"/i/{iid}/translate", data={}).status_code == 400            # CSRF token needed

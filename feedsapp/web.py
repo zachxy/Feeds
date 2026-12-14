@@ -114,7 +114,9 @@ def create_app(db_path=None):
             log.exception("database setup failed")
             return setup_error_app(f"The database could not be opened ({type(e).__name__}). "
                                    "Check that DATABASE_URL is right and the database is running.")
-    app = Flask(__name__, template_folder=config.BASE_DIR + "/templates")
+    app = Flask(__name__, template_folder=config.BASE_DIR + "/templates",
+                static_folder=config.BASE_DIR + "/static", static_url_path="/static")
+    app.config["SEND_FILE_MAX_AGE_DEFAULT"] = 365 * 86400   # the two font files never change
     app.config["SERVERLESS"] = config.serverless()
     app.config["DB_PATH"] = db_path
     app.config.setdefault("QUIZ_SYNC", False)      # tests: generate quizzes inline
@@ -199,7 +201,7 @@ def create_app(db_path=None):
         # inline one, allowed by a fresh nonce.
         script = f" script-src 'nonce-{g.nonce}';" if "nonce" in g else ""
         resp.headers.setdefault("Content-Security-Policy",
-                                "default-src 'none';" + img + script + " style-src 'unsafe-inline'; form-action 'self'")
+                                "default-src 'none';" + img + script + " style-src 'unsafe-inline'; font-src 'self'; form-action 'self'")
         resp.headers.setdefault("Referrer-Policy", "no-referrer")
         resp.headers.setdefault("X-Content-Type-Options", "nosniff")
         resp.headers.setdefault("X-Frame-Options", "DENY")

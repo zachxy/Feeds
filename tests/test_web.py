@@ -23,7 +23,7 @@ def test_home_labels_satire(db_path, conn):
     html = c.get("/").get_data(as_text=True)
     assert "Real headline" in html and "Fake headline" in html
     line = [l for l in html.splitlines() if "Fake headline" in l][0]
-    assert "[satire]" in line
+    assert '<span class="sat">satire</span>' in line
     assert "<script" not in html and "<img" not in html
     assert len(html.encode()) < 200_000
 
@@ -33,7 +33,7 @@ def test_category_page(db_path, conn):
     html = c.get("/c/news").get_data(as_text=True)
     assert "Real headline" in html and "Fake headline" not in html
     sat = c.get("/c/satire").get_data(as_text=True)
-    assert "Fake headline" in sat and "[satire]" in sat
+    assert "Fake headline" in sat and '<span class="sat">satire</span>' in sat
     assert c.get("/c/bogus").status_code == 404
 
 
