@@ -238,7 +238,7 @@ def check_sqli(base, fid):
                       f"HTTP {r.status_code} {errs.search(r.text) and errs.search(r.text).group(0)}")
     # (A plain "or" is search syntax, so these use SQL-only tricks.)
     for pay in ["zzzqqq'--", "zzzqqq' ) UNION SELECT 1--", "zzzqqq%' AND '%'='", "zzzqqq\\' AND 1=1--"]:
-        n = len(re.findall(r'<li><a href="/i/', requests.get(base + "/", params={"q": pay}).text))
+        n = len(re.findall(r'<a class="h" href="/i/', requests.get(base + "/", params={"q": pay}).text))
         check(g, f"search {pay!r} matches nothing extra", n == 0, f"{n} results")
     for path in ["/f/1%20OR%201=1", "/i/1'", "/today/2001-01-01'--", "/quiz/2001-01-01'", "/source/1;--"]:
         r = requests.get(base + path)
