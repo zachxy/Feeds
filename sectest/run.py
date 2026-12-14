@@ -274,7 +274,7 @@ def check_auth(base, path):
     a = s.post(base + "/login", data={"csrf": tok, "action": "login", "username": "nosuchuser", "password": "x" * 9}).text
     s, tok = session_with_csrf(base)
     b = s.post(base + "/login", data={"csrf": tok, "action": "login", "username": "demo", "password": "x" * 9}).text
-    msg = lambda t: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", t))[:3000]
+    msg = lambda t: re.sub(r"\s+", " ", re.sub(r"<[^>]+>", " ", re.sub(r"(?s)<style.*?</style>", "", t)))[:3000]
     check(g, "same answer for unknown user and wrong password", "Wrong username or password" in msg(a)
           and "Wrong username or password" in msg(b), "messages differ")
     # Session fixation: the session cookie must change at login.

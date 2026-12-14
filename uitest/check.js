@@ -128,14 +128,14 @@ async function inPage(page) {
       const chars = p.getBoundingClientRect().width / (parseFloat(cs.fontSize) * 0.5);
       if (p.textContent.length > 200 && chars > LIMITS.maxLineChars + 25) out.longLines.push(`${p.tagName} ~${Math.round(chars)} chars wide: ${p.textContent.trim().slice(0, 40)}`);
     }
-    // Satire: every list row from a satire source carries a [satire] tag.
-    out.unlabelledSatire = [...document.querySelectorAll('li')].filter((li) => /The Daily Spoof/.test(li.textContent) && !/\[satire\]/.test(li.textContent)).map((li) => li.textContent.trim().slice(0, 80));
+    // Satire: every list row from a satire source carries a visible satire tag.
+    out.unlabelledSatire = [...document.querySelectorAll('li')].filter((li) => /The Daily Spoof/.test(li.textContent) && !li.querySelector('.sat') && !/\[satire\]/.test(li.textContent)).map((li) => li.textContent.trim().slice(0, 80));
     // Visual flourishes the design forbids.
     out.decor = [];
     for (const el of document.querySelectorAll('body *')) {
       const cs = getComputedStyle(el);
       if (cs.boxShadow !== 'none') out.decor.push(`box-shadow on ${el.tagName}`);
-      if (parseFloat(cs.borderTopLeftRadius) > 0 && !['INPUT', 'SELECT', 'BUTTON', 'TEXTAREA'].includes(el.tagName)) out.decor.push(`rounded ${el.tagName}`);
+      if (parseFloat(cs.borderTopLeftRadius) > 0 && !['INPUT', 'SELECT', 'BUTTON', 'TEXTAREA'].includes(el.tagName) && !el.matches('.chip, .sat')) out.decor.push(`rounded ${el.tagName}`);
       if (cs.animationName !== 'none' || (cs.transitionDuration !== '0s' && cs.transitionProperty !== 'all')) out.decor.push(`animation on ${el.tagName}`);
     }
     out.decor = [...new Set(out.decor)].slice(0, 5);
@@ -176,8 +176,10 @@ async function checkPage(browser, vpName, name, url, expectStatus = 200) {
   record(name, vpName, 'no images (outside articles)', d.images.length === 0 || name === 'reader', d.images.join(' '));
   const cssLines = d.styles.join('\n').split('\n').filter((l) => l.trim()).length;
   record(name, vpName, 'CSS under 50 lines', cssLines <= LIMITS.cssLines && d.extCss === 0, `${cssLines} lines, ${d.extCss} external sheets`);
-  record(name, vpName, 'white background', /rgb\(255, 255, 255\)|rgba\(0, 0, 0, 0\)/.test(d.bg), d.bg);
-  record(name, vpName, 'system font', /system-ui|-apple-system/.test(d.fontFamily), d.fontFamily);
+  // Morning Mist: a pale grey-green page, the self-hosted Inter font with
+  // the system font as its fallback.
+  record(name, vpName, 'mist background', /rgb\(243, 245, 243\)|rgb\(255, 255, 255\)|rgba\(0, 0, 0, 0\)/.test(d.bg), d.bg);
+  record(name, vpName, 'site font', /Inter/.test(d.fontFamily) && /system-ui|-apple-system/.test(d.fontFamily), d.fontFamily);
   record(name, vpName, 'html lang', !!d.lang, 'missing');
   record(name, vpName, 'has title', d.title.length > 0 && d.title.length < 90, JSON.stringify(d.title));
   record(name, vpName, 'one h1', d.h1.length === 1, `${d.h1.length}: ${d.h1.join(' / ')}`);
@@ -186,8 +188,10 @@ async function checkPage(browser, vpName, name, url, expectStatus = 200) {
   record(name, vpName, `text at least ${LIMITS.minFontPx}px`, d.minFont >= LIMITS.minFontPx, `${d.minFont}px: "${d.minFontText}"`);
   record(name, vpName, 'control size', d.smallTargets.length === 0, d.smallTargets.join('; '));
   record(name, vpName, 'no empty links', d.emptyLinks.length === 0, d.emptyLinks.join(' '));
-  const blue = d.linkColors.every((c) => /rgb\(0, 0, 238\)|rgb\(85, 26, 139\)/.test(c));
-  record(name, vpName, 'default link colours', blue, d.linkColors.join(' '));
+  // Links stay in the Morning Mist palette: sage, visited plum, muted grey
+  // (navigation and meta), chip green and the masthead ink.
+  const palette = /rgb\((47, 93, 78|91, 79, 122|93, 107, 100|60, 90, 78|36, 48, 43)\)/;
+  record(name, vpName, 'palette link colours', d.linkColors.every((c) => palette.test(c)), d.linkColors.join(' '));
   record(name, vpName, 'satire labelled', d.unlabelledSatire.length === 0, d.unlabelledSatire.join(' | '));
   record(name, vpName, 'no shadows/rounding/animation', d.decor.length === 0, d.decor.join('; '));
   if (vpName === 'desktop') record(name, vpName, 'readable line length', d.longLines.length === 0, d.longLines.slice(0, 3).join('; '));
@@ -293,7 +297,7 @@ async function flows(browser) {
   const fresh = await browser.newPage();
   await fresh.goto(BASE + '/c/satire?read=1');
   const rm = await fresh.innerText('#rm', { timeout: 5000 }).catch(() => '(no reader)');
-  record(f, 'phone', 'satire stays labelled while speed-reading', rm.includes('[satire]'), rm);
+  record(f, 'phone', 'satire stays labelled while speed-reading', rm.toLowerCase().includes('[satire]'), rm);
   await fresh.close();
   await page.screenshot({ path: path.join(OUT, 'flow-headline-reader.png'), fullPage: true });
   // Log in with the demo account.

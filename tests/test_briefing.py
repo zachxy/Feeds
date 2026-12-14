@@ -68,7 +68,7 @@ def test_today_page(db_path, conn):
     assert "Big story." in c.get("/today/2026-12-12").get_data(as_text=True)
     assert c.get("/today/2026-01-01").status_code == 404
     assert c.get("/today/nope").status_code == 404
-    assert 'href="/today">today</a>' in c.get("/").get_data(as_text=True)
+    assert 'href="/today" class="on"' not in c.get("/").get_data(as_text=True) and '>Today</a>' in c.get("/").get_data(as_text=True)
 
 
 def test_speed_reader(db_path, conn):
